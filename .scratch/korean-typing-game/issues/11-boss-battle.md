@@ -4,7 +4,7 @@
 
 **Blocked by:** 07（便利商店四關、句子與存檔）
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 便利商店有一場 Boss 戰，打完第 4 關後解鎖
 - [ ] 場景人物說一句韓文並附中文；玩家要打的回應也附中文與口吻標示
