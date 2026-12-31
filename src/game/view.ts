@@ -1,6 +1,7 @@
 import { expectedSymbol, viewChars } from '../typing/session';
 import { keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
+import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
 import { lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
 
 export interface PlayHint {
@@ -19,14 +20,47 @@ export const playShell = () => `
   </div>`;
 
 export function hud(level: Level): string {
-  const { hearts, config, combo, score, queue, falling } = level;
+  const { hearts, config, combo, score, queue, falling, wave, waveCount } = level;
   const icons = '♥'.repeat(hearts) + `<i>${'♥'.repeat(config.hearts - hearts)}</i>`;
   return `
     <span class="hearts" role="img" aria-label="剩 ${hearts} 顆愛心">${icons}</span>
+    <span>第 <b>${wave}</b>／${waveCount} 波</span>
     <span>連擊 <b>${combo}</b></span>
     <span>分數 <b>${score}</b></span>
-    <span>剩 <b>${queue.length + falling.length}</b> 個</span>
+    <span>這波剩 <b>${queue.length + falling.length}</b> 個</span>
+    ${owned(level)}
     <button type="button" class="quiet" id="pause">暫停（Enter）</button>`;
+}
+
+/** 回血是立即生效，不列入目前擁有的強化。 */
+function owned({ powerUps }: Level): string {
+  const kinds = (Object.keys(NO_POWER_UPS) as PowerUp[]).filter((kind) => kind !== 'heal' && powerUps[kind] > 0);
+  return kinds
+    .map((kind) => {
+      const { name, icon } = POWER_UP_TEXT[kind];
+      const count = powerUps[kind] > 1 ? `×${powerUps[kind]}` : '';
+      return `<span class="owned" title="${name}">${icon} ${name}${count}</span>`;
+    })
+    .join('');
+}
+
+export function choiceView({ wave, offers, powerUps }: Level): string {
+  const cards = offers.map((kind, i) => {
+    const { name, icon, first, again } = POWER_UP_TEXT[kind];
+    return `
+      <button type="button" class="offer" data-power-up="${kind}">
+        <kbd>${i + 1}</kbd>
+        <span class="icon" aria-hidden="true">${icon}</span>
+        <b>${name}</b>
+        <span>${powerUps[kind] > 0 ? again : first}</span>
+      </button>`;
+  });
+  return `
+    <section class="sign panel choice">
+      <h1>第 ${wave} 波完成！選一個強化</h1>
+      <div class="offers">${cards.join('')}</div>
+      <p class="tip">按 1、2、3 或用滑鼠選，效果到這一關結束</p>
+    </section>`;
 }
 
 export function words(level: Level, missed: boolean): string {
@@ -90,6 +124,7 @@ export function resultView(level: Level): string {
       <dl>
         <div><dt>分數</dt><dd>${level.score}</dd></div>
         <div><dt>打完</dt><dd>${level.cleared} 個</dd></div>
+        ${level.blasted ? `<div><dt>連鎖炸掉</dt><dd>${level.blasted} 個</dd></div>` : ''}
         <div><dt>最高連擊</dt><dd>${level.bestCombo}</dd></div>
         <div><dt>打錯</dt><dd>${level.mistakes} 次</dd></div>
       </dl>

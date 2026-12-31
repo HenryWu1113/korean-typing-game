@@ -1,12 +1,30 @@
-/** 一個關卡的規則：落下、鎖定、消除、連擊、愛心。不依賴畫面，時間由外部推進。 */
+/** 一個關卡的規則：波次、落下、鎖定、消除、連擊、愛心與強化。不依賴畫面，時間由外部推進。 */
 import type { Stroke } from '../hangul/layout';
 import { symbolFor } from '../hangul/layout';
 import { expectedSymbol, press, startTyping, type TypingSession } from '../typing/session';
+import {
+  comboBonus,
+  drawOffers,
+  fallTimeScale,
+  LONG_ENTRY_STROKES,
+  NO_POWER_UPS,
+  type PowerUp,
+  type PowerUps,
+} from './power-ups';
 
 export interface Entry {
   korean: string;
   meaning: string;
 }
+
+export interface WavePace {
+  /** 畫面上少於幾個詞條就提早補上，讓打得快的人也有東西可選。 */
+  minFalling: number;
+  /** 落地所需時間的倍數，補償多出來的詞條要排隊等待的時間。 */
+  fallScale: number;
+}
+
+const CALM: WavePace = { minFalling: 1, fallScale: 1 };
 
 export interface LevelConfig {
   hearts: number;
@@ -17,6 +35,8 @@ export interface LevelConfig {
   /** 落地所需秒數 = fallBase + 按鍵數 × fallPerStroke，長詞條落得較慢。 */
   fallBase: number;
   fallPerStroke: number;
+  /** 各波次的熱鬧程度；沒寫到的波次視為 CALM。 */
+  waves: readonly WavePace[];
 }
 
 /** 以每鍵約 1.8 秒的入門者能穩定過關為準；間隔隨長度調整，換單字也不會改變難度。打得快時會提早補上下一個，不必空等。 */
@@ -27,7 +47,11 @@ export const NORMAL: LevelConfig = {
   spawnPerStroke: 1.75,
   fallBase: 15,
   fallPerStroke: 1,
+  waves: [CALM, { minFalling: 2, fallScale: 1.4 }, { minFalling: 3, fallScale: 1.8 }],
 };
+
+/** 提早補上時，與上一個詞條至少相隔的秒數，避免同時冒出來。 */
+const MIN_SPAWN_GAP = 1.5;
 
 export interface FallingEntry {
   id: number;
@@ -40,27 +64,42 @@ export interface FallingEntry {
 
 export interface Level {
   readonly config: LevelConfig;
-  readonly status: 'playing' | 'won' | 'lost';
+  /** choosing：波次結束，等玩家選強化。 */
+  readonly status: 'playing' | 'choosing' | 'won' | 'lost';
+  /** 目前是第幾波，從 1 開始。 */
+  readonly wave: number;
+  readonly waveCount: number;
+  /** 這一波還沒出現的詞條。 */
   readonly queue: readonly Entry[];
+  readonly laterWaves: readonly (readonly Entry[])[];
+  readonly offers: readonly PowerUp[];
+  readonly powerUps: PowerUps;
+  readonly seed: number;
   readonly falling: readonly FallingEntry[];
   readonly lockedId: number | null;
   readonly hearts: number;
   readonly combo: number;
   readonly bestCombo: number;
   readonly score: number;
+  /** 玩家親手打完的數量，不含連鎖爆炸消除的。 */
   readonly cleared: number;
+  readonly blasted: number;
   readonly mistakes: number;
   readonly landed: readonly Entry[];
   readonly untilSpawn: number;
+  readonly sinceSpawn: number;
   readonly nextId: number;
   readonly lastLane: number;
 }
 
 export type LevelEvent =
   | { kind: 'spawned'; item: FallingEntry }
-  | { kind: 'landed'; item: FallingEntry }
+  | { kind: 'landed'; item: FallingEntry; blocked: boolean }
   | { kind: 'hit'; item: FallingEntry }
-  | { kind: 'cleared'; item: FallingEntry; points: number }
+  /** bonus 是連擊加分多給的部分，已含在 points 內。 */
+  | { kind: 'cleared'; item: FallingEntry; points: number; bonus: number }
+  /** 由連鎖爆炸消除，不是玩家打完的。 */
+  | { kind: 'blasted'; item: FallingEntry; points: number }
   /** expected 為 null 代表沒有任何詞條以這個字母開頭。 */
   | { kind: 'miss'; pressed: string; expected: string | null };
 
@@ -69,11 +108,28 @@ export interface Outcome {
   events: LevelEvent[];
 }
 
-export function createLevel(entries: readonly Entry[], config: LevelConfig = NORMAL): Level {
+/** 依序平均分成幾波。 */
+export function splitWaves(entries: readonly Entry[], count: number): Entry[][] {
+  const at = (wave: number) => Math.round((entries.length * wave) / count);
+  return Array.from({ length: count }, (_, wave) => entries.slice(at(wave), at(wave + 1)));
+}
+
+export function createLevel(
+  waves: readonly (readonly Entry[])[],
+  config: LevelConfig = NORMAL,
+  seed = 1,
+): Level {
+  const [queue = [], ...laterWaves] = waves;
   return {
     config,
     status: 'playing',
-    queue: entries,
+    wave: 1,
+    waveCount: waves.length,
+    queue,
+    laterWaves,
+    offers: [],
+    powerUps: NO_POWER_UPS,
+    seed,
     falling: [],
     lockedId: null,
     hearts: config.hearts,
@@ -81,9 +137,11 @@ export function createLevel(entries: readonly Entry[], config: LevelConfig = NOR
     bestCombo: 0,
     score: 0,
     cleared: 0,
+    blasted: 0,
     mistakes: 0,
     landed: [],
     untilSpawn: 0,
+    sinceSpawn: 0,
     nextId: 1,
     lastLane: -1,
   };
@@ -103,26 +161,30 @@ export function tick(level: Level, seconds: number): Outcome {
   if (level.status !== 'playing') return { level, events: [] };
   const events: LevelEvent[] = [];
   const { fallBase, fallPerStroke } = level.config;
+  const scale = pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
 
   const moved = level.falling.map((f) => ({
     ...f,
-    y: f.y + seconds / (fallBase + fallPerStroke * f.typing.steps.length),
+    y: f.y + seconds / ((fallBase + fallPerStroke * f.typing.steps.length) * scale),
   }));
   const landed = moved.filter((f) => f.y >= 1);
   const falling = moved.filter((f) => f.y < 1);
-  for (const item of landed) events.push({ kind: 'landed', item });
+  const blocked = Math.min(level.powerUps.shield, landed.length);
+  landed.forEach((item, i) => events.push({ kind: 'landed', item, blocked: i < blocked }));
 
   let next: Level = {
     ...level,
     falling,
     landed: [...level.landed, ...landed.map((f) => f.entry)],
     lockedId: falling.some((f) => f.id === level.lockedId) ? level.lockedId : null,
-    hearts: Math.max(0, level.hearts - landed.length),
+    hearts: Math.max(0, level.hearts - (landed.length - blocked)),
+    powerUps: { ...level.powerUps, shield: level.powerUps.shield - blocked },
     untilSpawn: level.untilSpawn - seconds,
+    sinceSpawn: level.sinceSpawn + seconds,
   };
   if (next.hearts === 0) return { level: { ...next, status: 'lost' }, events };
 
-  if (next.queue.length > 0 && (next.untilSpawn <= 0 || next.falling.length === 0)) {
+  if (next.queue.length > 0 && shouldSpawn(next)) {
     next = spawn(next);
     events.push({ kind: 'spawned', item: next.falling.at(-1)! });
   }
@@ -151,16 +213,50 @@ export function strike(level: Level, stroke: Stroke): Outcome {
   };
   if (result.kind !== 'complete') return { level: hit, events: [{ kind: 'hit', item }] };
 
-  const points = session.steps.length * 10 + combo;
+  const bonus = comboBonus(level.powerUps, combo);
+  const points = basePoints(item) + combo + bonus;
+  const others = hit.falling.filter((f) => f.id !== item.id);
+  const blasted = session.steps.length >= LONG_ENTRY_STROKES ? nearest(others, item, level.powerUps.chain) : [];
+  const blasts = blasted.map((f): LevelEvent => ({ kind: 'blasted', item: f, points: basePoints(f) }));
   return {
     level: settle({
       ...hit,
       lockedId: null,
-      falling: hit.falling.filter((f) => f.id !== item.id),
+      falling: others.filter((f) => !blasted.includes(f)),
       cleared: hit.cleared + 1,
-      score: hit.score + points,
+      blasted: hit.blasted + blasted.length,
+      score: hit.score + points + blasted.reduce((sum, f) => sum + basePoints(f), 0),
     }),
-    events: [{ kind: 'cleared', item, points }],
+    events: [{ kind: 'cleared', item, points, bonus }, ...blasts],
+  };
+}
+
+const basePoints = (item: FallingEntry) => item.typing.steps.length * 10;
+
+/** 離指定詞條最近的幾個：先比相隔幾道，再比高度。 */
+function nearest(items: readonly FallingEntry[], from: FallingEntry, count: number): FallingEntry[] {
+  return [...items]
+    .sort(
+      (a, b) =>
+        Math.abs(a.lane - from.lane) - Math.abs(b.lane - from.lane) || Math.abs(a.y - from.y) - Math.abs(b.y - from.y),
+    )
+    .slice(0, count);
+}
+
+/** 選定強化並開始下一波。不在選項內的會被忽略。 */
+export function choosePowerUp(level: Level, kind: PowerUp): Level {
+  const [queue, ...laterWaves] = level.laterWaves;
+  if (level.status !== 'choosing' || !queue || !level.offers.includes(kind)) return level;
+  return {
+    ...level,
+    status: 'playing',
+    wave: level.wave + 1,
+    queue,
+    laterWaves,
+    offers: [],
+    powerUps: { ...level.powerUps, [kind]: level.powerUps[kind] + 1 },
+    hearts: kind === 'heal' ? Math.min(level.config.hearts, level.hearts + 1) : level.hearts,
+    untilSpawn: 0,
   };
 }
 
@@ -183,7 +279,16 @@ function miss(level: Level, pressed: string, expected: string | null): Outcome {
 }
 
 function settle(level: Level): Level {
-  return level.queue.length === 0 && level.falling.length === 0 ? { ...level, status: 'won' } : level;
+  if (level.queue.length > 0 || level.falling.length > 0) return level;
+  if (level.laterWaves.length === 0) return { ...level, status: 'won' };
+  return { ...level, status: 'choosing', ...drawOffers(level.seed, level.hearts === level.config.hearts) };
+}
+
+const pace = (config: LevelConfig, wave: number) => config.waves[wave - 1] ?? CALM;
+
+function shouldSpawn({ config, falling, wave, untilSpawn, sinceSpawn }: Level): boolean {
+  if (untilSpawn <= 0 || falling.length === 0) return true;
+  return falling.length < pace(config, wave).minFalling && sinceSpawn >= MIN_SPAWN_GAP;
 }
 
 function spawn(level: Level): Level {
@@ -193,11 +298,14 @@ function spawn(level: Level): Level {
   const entry = level.queue[index]!;
   const typing = startTyping(entry.korean);
   const lane = pickLane(level);
+  // 提早補上只是讓詞條早點出現，省下的時間還給下一個，整體不會變趕。
+  const early = level.falling.length > 0 ? Math.max(0, level.untilSpawn) : 0;
   return {
     ...level,
     queue: level.queue.filter((_, i) => i !== index),
     falling: [...level.falling, { id: level.nextId, entry, typing, lane, y: 0 }],
-    untilSpawn: level.config.spawnBase + level.config.spawnPerStroke * typing.steps.length,
+    untilSpawn: early + level.config.spawnBase + level.config.spawnPerStroke * typing.steps.length,
+    sinceSpawn: 0,
     nextId: level.nextId + 1,
     lastLane: lane,
   };

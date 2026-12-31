@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createLevel, lockedEntry, releaseLock, strike, tick, type Level, type LevelConfig } from './level';
 
-const CONFIG: LevelConfig = { hearts: 2, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0 };
-const level = (...words: string[]) => createLevel(words.map((korean) => ({ korean, meaning: korean })), CONFIG);
+const CONFIG: LevelConfig = { hearts: 2, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [] };
+const level = (...words: string[]) => createLevel([words.map((korean) => ({ korean, meaning: korean }))], CONFIG);
 
 const run = (start: Level, seconds: number, step = 0.5) => {
   let current = start;

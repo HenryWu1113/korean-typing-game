@@ -30,7 +30,12 @@ export function burst(field: HTMLElement, symbols: string[], x: number, y: numbe
 /** 每累積 10 連擊，在畫面中央報數。 */
 export function announceCombo(field: HTMLElement, combo: number): void {
   if (combo === 0 || combo % COMBO_STEP !== 0) return;
-  const banner = add(field, 'combo', `${combo} 連擊！`, field.clientWidth / 2, field.clientHeight * 0.42);
+  announce(field, `${combo} 連擊！`);
+}
+
+/** 在畫面中央短暫顯示一句話。 */
+export function announce(field: HTMLElement, text: string): void {
+  const banner = add(field, 'combo', text, field.clientWidth / 2, field.clientHeight * 0.42);
   const still = 'translate(-50%, -50%)';
   const frames = reducedMotion.matches
     ? [{ transform: still, opacity: 1 }, { transform: still, opacity: 0 }]
@@ -48,6 +53,25 @@ export function thud(field: HTMLElement): void {
   const red = { background: 'rgb(255 107 87 / 0.4)' };
   const shake = reducedMotion.matches ? [] : [{ transform: 'translateY(7px)' }, { transform: 'translateY(-4px)' }];
   field.animate([red, ...shake, { background: 'transparent', transform: 'none' }], 380);
+}
+
+/** 護盾擋下落地：地面閃過藍綠色，不震動。 */
+export function shieldFlash(field: HTMLElement): void {
+  field.animate([{ background: 'rgb(143 223 226 / 0.45)' }, { background: 'transparent' }], 500);
+}
+
+/** 連鎖爆炸從打完的詞條連到被炸掉的詞條。 */
+export function chainBeam(field: HTMLElement, from: Point, to: Point): void {
+  if (reducedMotion.matches) return;
+  const beam = add(field, 'beam', '', from.x, from.y);
+  beam.style.width = `${Math.hypot(to.x - from.x, to.y - from.y)}px`;
+  const turn = `rotate(${Math.atan2(to.y - from.y, to.x - from.x)}rad)`;
+  play(beam, [{ transform: `${turn} scaleX(0)`, opacity: 1 }, { transform: `${turn} scaleX(1)`, opacity: 1, offset: 0.4 }, { transform: `${turn} scaleX(1)`, opacity: 0 }], 450);
+}
+
+export interface Point {
+  x: number;
+  y: number;
 }
 
 function add(field: HTMLElement, className: string, text: string, x: number, y: number): HTMLElement {

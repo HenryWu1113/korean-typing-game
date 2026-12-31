@@ -1,13 +1,28 @@
 import { CONVENIENCE_STORE } from '../content/convenience-store';
 import { onClick, type StartMode } from '../ui/mode';
 import { bindSoundToggles } from '../ui/sound-toggles';
-import { announceCombo, burst, thud } from './effects';
-import { createLevel, releaseLock, strike, tick, type FallingEntry, type Level, type Outcome } from './level';
-import { hud, keys, message, pausedView, playShell, resultView, words, type PlayHint } from './view';
+import { announce, announceCombo, burst, chainBeam, shieldFlash, thud, type Point } from './effects';
+import {
+  choosePowerUp,
+  createLevel,
+  NORMAL,
+  releaseLock,
+  splitWaves,
+  strike,
+  tick,
+  type FallingEntry,
+  type Level,
+  type Outcome,
+} from './level';
+import type { PowerUp } from './power-ups';
+import { choiceView, hud, keys, message, pausedView, playShell, resultView, words, type PlayHint } from './view';
 
 /** 單一影格最多推進的秒數，避免卡頓後詞條瞬間落地。 */
 const MAX_FRAME_SECONDS = 0.1;
 const CLEARED_MS = 900;
+const WAVES = 3;
+/** 玩家可能還在打字，選擇畫面出現後隔這麼久才接受選擇。 */
+const CHOICE_GUARD_MS = 1000;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
@@ -21,12 +36,14 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
   let level: Level = newLevel();
   let hint: PlayHint = { ...NO_HINT, shiftHeld: false };
   let paused = false;
+  let choosableAt = 0;
   let frame = 0;
   let previous = 0;
 
   function apply({ level: next, events }: Outcome, code: string | null = null): void {
-    const ended = level.status === 'playing' && next.status !== 'playing';
+    const ended = level.status !== next.status;
     level = next;
+    let blastFrom: Point = { x: 0, y: 0 };
     for (const event of events) {
       if (event.kind === 'miss') hint = { ...hint, miss: event, wrongCode: code };
       if (event.kind === 'hit' || event.kind === 'cleared') {
@@ -34,15 +51,26 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
         announceCombo(field, level.combo);
       }
       if (event.kind === 'cleared') {
-        celebrate(event.item, event.points);
+        blastFrom = celebrate(event.item, event.bonus > 0 ? `+${event.points}（連擊加分 ${event.bonus}）` : `+${event.points}`);
         sound.speak(event.item.entry.korean);
+      }
+      if (event.kind === 'blasted') {
+        chainBeam(field, blastFrom, celebrate(event.item, `連鎖爆炸 +${event.points}`));
+      }
+      if (event.kind === 'landed' && event.blocked) {
+        shieldFlash(field);
+        announce(field, '護盾擋下！');
+        sound.play('blocked');
+        continue;
       }
       if (event.kind === 'landed') thud(field);
       if (event.kind !== 'spawned') sound.play(event.kind, level.combo);
       if (event.kind === 'cleared' || event.kind === 'landed') stage.react(event.kind);
     }
     if (events.length > 0) draw();
-    if (ended) sound.play(level.status === 'won' ? 'won' : 'lost');
+    if (!ended) return;
+    if (level.status === 'choosing') askPowerUp();
+    else sound.play(level.status === 'won' ? 'won' : 'lost');
   }
 
   function draw(): void {
@@ -54,7 +82,7 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
     part('.keys').innerHTML = keys(level, hint);
     place();
     onClick(root, '#pause', pause);
-    if (level.status !== 'playing') showOverlay(resultView(level));
+    if (level.status === 'won' || level.status === 'lost') showOverlay(resultView(level));
   }
 
   function place(): void {
@@ -74,14 +102,17 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
     return { left, top };
   }
 
-  function celebrate(item: FallingEntry, points: number): void {
+  /** 回傳詞條的中心位置。 */
+  function celebrate(item: FallingEntry, note: string): Point {
     const element = document.createElement('div');
     element.className = 'cleared';
-    element.innerHTML = `<b lang="ko">${item.entry.korean}</b> ${item.entry.meaning}<small>+${points}</small>`;
+    element.innerHTML = `<b lang="ko">${item.entry.korean}</b> ${item.entry.meaning}<small>${note}</small>`;
     field.append(element);
     const { left, top } = position(element, item);
-    burst(field, item.typing.steps.map((s) => s.symbol), left + element.offsetWidth / 2, top + element.offsetHeight / 2);
+    const center = { x: left + element.offsetWidth / 2, y: top + element.offsetHeight / 2 };
+    burst(field, item.typing.steps.map((s) => s.symbol), center.x, center.y);
     setTimeout(() => element.remove(), CLEARED_MS);
+    return center;
   }
 
   function showOverlay(html: string): void {
@@ -91,6 +122,24 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
     onClick(overlay, '#resume', resume);
     onClick(overlay, '#restart', restart);
     onClick(overlay, '#exit', exit);
+  }
+
+  function askPowerUp(): void {
+    choosableAt = performance.now() + CHOICE_GUARD_MS;
+    showOverlay(choiceView(level));
+    for (const button of overlay.querySelectorAll<HTMLElement>('[data-power-up]')) {
+      button.addEventListener('click', () => choose(button.dataset.powerUp as PowerUp));
+    }
+  }
+
+  function choose(kind: PowerUp | undefined): void {
+    if (!kind || level.status !== 'choosing' || performance.now() < choosableAt) return;
+    level = choosePowerUp(level, kind);
+    overlay.hidden = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    sound.play('chosen');
+    announce(field, `第 ${level.wave} 波`);
+    draw();
   }
 
   function pause(): void {
@@ -134,6 +183,12 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
 
   return {
     onStroke(stroke) {
+      if (level.status === 'choosing') {
+        const digit = /^(?:Digit|Numpad)([1-3])$/.exec(stroke.code);
+        if (digit) choose(level.offers[Number(digit[1]) - 1]);
+        // 其他鍵（例如還沒停手的打字、空白鍵）一律不作用。
+        return stroke.code !== 'Tab';
+      }
       if (stroke.code === 'Enter') {
         if (level.status !== 'playing') restart();
         else if (paused) resume();
@@ -171,5 +226,5 @@ function newLevel(): Level {
     const j = Math.floor(Math.random() * (i + 1));
     [entries[i], entries[j]] = [entries[j]!, entries[i]!];
   }
-  return createLevel(entries);
+  return createLevel(splitWaves(entries, WAVES), NORMAL, Math.floor(Math.random() * 2 ** 31));
 }
