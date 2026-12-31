@@ -1,8 +1,16 @@
 import { ROWS, SPACE, strokeFor, type KeyDef } from '../hangul/layout';
+import type { Stage } from '../progress/mastery';
 import type { CharView, SlotRole } from '../typing/session';
 
 const ROLE_LABEL: Record<SlotRole, string> = { initial: '初聲', medial: '中聲', final: '終聲' };
 const LEFT_HAND = new Set([...'QWERTASDFGZXCV'].map((l) => `Key${l}`));
+
+/** 各提示階段給多少協助。 */
+export const STAGE_HELP: Record<Stage, string> = { 1: '有按鍵提示', 2: '沒有按鍵提示', 3: '只看中文' };
+
+/** 打錯而從頭重打時的標記。 */
+export const restartedMark = (miss: { restarted: boolean } | null): string =>
+  miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : '';
 
 export interface KeyboardHint {
   expected: string | null;

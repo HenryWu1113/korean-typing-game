@@ -1,5 +1,5 @@
 import type { Stroke } from '../hangul/layout';
-import type { Stage } from '../scene';
+import type { SceneView } from '../scene';
 import type { Sound } from '../audio';
 import type { DifficultyChoice } from '../game/difficulty';
 import type { ProgressStore } from '../progress/store';
@@ -17,7 +17,7 @@ export interface ModeContext {
   exit(): void;
   /** 換到另一個模式。 */
   open(start: StartMode): void;
-  stage: Stage;
+  sceneView: SceneView;
   sound: Sound;
   difficulty: DifficultyChoice;
   progress: ProgressStore;

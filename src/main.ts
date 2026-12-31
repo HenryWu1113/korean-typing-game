@@ -10,11 +10,11 @@ import { bindSoundToggles, soundToggles } from './ui/sound-toggles';
 import { onClick, type Mode, type StartMode } from './ui/mode';
 
 const root = document.querySelector<HTMLElement>('#app')!;
-const stage = mountBackdrop(document.querySelector('#scene')!, document.querySelector('#scene-status')!);
+const sceneView = mountBackdrop(document.querySelector('#scene')!, document.querySelector('#scene-status')!);
 const sound = createSound(() => bindSoundToggles(root, sound));
 const difficulty = createDifficultyChoice();
 const progress = openProgress();
-stage.show(suggestedScene(progress.cleared));
+sceneView.show(suggestedScene(progress.cleared));
 let mode: Mode | null = null;
 
 /** 離開目前的模式；還沒唸完的語音不會帶到下一個畫面。 */
@@ -27,7 +27,7 @@ function close(): void {
 function open(start: StartMode): void {
   close();
   root.classList.remove('home');
-  mode = start(root, { exit: home, open, stage, sound, difficulty, progress });
+  mode = start(root, { exit: home, open, sceneView, sound, difficulty, progress });
 }
 
 function home(): void {

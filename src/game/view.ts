@@ -1,9 +1,7 @@
 import type { StageChange } from '../progress/tracker';
+import { resultView as resultPanel, type ResultContext } from '../challenge/view';
 import { expectedSymbol, viewChars, viewTyped, type CharView } from '../typing/session';
-import { heartIcons, keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
-import { soundToggles } from '../ui/sound-toggles';
-import { xpView } from '../ui/xp';
-import type { XpGain } from '../progress/player-level';
+import { heartIcons, keyboard, pressHint, restartedMark, STAGE_HELP, symbolName, target, tile } from '../ui/parts';
 import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
 import { isKoreanHidden, lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
 
@@ -75,7 +73,7 @@ function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): stri
   const chars = viewChars(item.typing);
   const { meaning, register } = item.entry;
   const body = locked
-    ? `<div class="tiles" lang="ko">${tileGroups(chars, miss !== null)}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
+    ? `<div class="tiles" lang="ko">${tileGroups(chars, miss !== null)}</div>${restartedMark(miss)}`
     : '';
   return `
     <article class="word ${locked ? 'locked' : ''} ${register ? 'sentence' : ''}" data-id="${item.id}">
@@ -90,7 +88,7 @@ function hiddenWord(item: FallingEntry, locked: boolean, miss: PlayHint['miss'])
   const { meaning, register } = item.entry;
   const unknown = `<div class="tile current unknown ${miss ? 'missed' : ''}"><div class="composed">？</div></div>`;
   const body = locked
-    ? `<div class="tiles" lang="ko">${tileGroups(viewTyped(item.typing), false)}${unknown}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
+    ? `<div class="tiles" lang="ko">${tileGroups(viewTyped(item.typing), false)}${unknown}</div>${restartedMark(miss)}`
     : '';
   return `
     <article class="word hidden-korean ${locked ? 'locked' : ''} ${register ? 'sentence' : ''}" data-id="${item.id}">
@@ -136,10 +134,8 @@ export const clearedNote = ({ points, bonus, item }: Extract<LevelEvent, { kind:
   return `+${points}${reasons.length ? `（${reasons.join('、')}）` : ''}`;
 };
 
-const STAGE_TEXT = { 1: '有按鍵提示', 2: '不再提示按鍵', 3: '只看中文' };
-
 export const stageNote = ({ from, to }: StageChange): string =>
-  to > from ? `▲ 升到第 ${to} 階段：${STAGE_TEXT[to]}` : `▼ 退回第 ${to} 階段：${to === 1 ? STAGE_TEXT[1] : '會顯示韓文'}`;
+  to > from ? `▲ 升到第 ${to} 階段：${STAGE_HELP[to]}` : `▼ 退回第 ${to} 階段：${to === 1 ? STAGE_HELP[1] : '會顯示韓文'}`;
 
 export function keys(level: Level, hint: PlayHint): string {
   const next = lockedEntry(level) ?? lowestEntry(level);
@@ -151,51 +147,21 @@ export function keys(level: Level, hint: PlayHint): string {
   });
 }
 
-export const pausedView = (levelName: string) => `
-  <section class="sign panel">
-    <h1>暫停中</h1>
-    <p>${levelName}</p>
-    <div class="actions">
-      <button type="button" id="resume">繼續</button>
-      <button type="button" class="secondary" id="restart">重新開始</button>
-      <button type="button" class="secondary" id="exit">回到選關</button>
-    </div>
-    ${soundToggles()}
-    <p class="tip">按 Enter 繼續</p>
-  </section>`;
-
-export interface ResultContext {
-  levelName: string;
-  difficultyName: string;
-  notes: string[];
-  xp: XpGain | null;
-  hasNext: boolean;
-}
-
-export function resultView(level: Level, { levelName, difficultyName, notes, xp, hasNext }: ResultContext): string {
-  const won = level.status === 'won';
-  const toNext = won && hasNext;
-  const missed = [...new Map(level.landed.map((e) => [e.korean, e])).values()];
-  return `
-    <section class="sign panel">
-      <h1>${won ? '過關！' : '愛心用完了'}</h1>
-      <p>${levelName}</p>
-      ${won ? notes.map((note) => `<p class="note">${note}</p>`).join('') : ''}
-      ${xp ? xpView(xp) : ''}
-      <dl>
-        <div><dt>難度</dt><dd>${difficultyName}</dd></div>
-        <div><dt>分數</dt><dd>${level.score}</dd></div>
-        <div><dt>打完</dt><dd>${level.cleared} 個</dd></div>
-        ${level.blasted ? `<div><dt>強化消除</dt><dd>${level.blasted} 個</dd></div>` : ''}
-        <div><dt>最高連擊</dt><dd>${level.bestCombo}</dd></div>
-        <div><dt>打錯</dt><dd>${level.mistakes} 次</dd></div>
-      </dl>
-      ${missed.length ? `<p>漏掉的詞條</p><ul class="missed-list">${missed.map((e) => `<li><b lang="ko">${e.korean}</b> ${e.meaning}</li>`).join('')}</ul>` : ''}
-      <div class="actions">
-        ${toNext ? '<button type="button" id="next">玩下一關</button>' : ''}
-        <button type="button" ${toNext ? 'class="secondary"' : ''} id="restart">再玩一次</button>
-        <button type="button" class="secondary" id="exit">回到選關</button>
-      </div>
-      <p class="tip">按 Enter ${toNext ? '玩下一關' : '再玩一次'}</p>
-    </section>`;
-}
+export const resultView = (level: Level, context: ResultContext): string =>
+  resultPanel(
+    {
+      won: level.status === 'won',
+      wonTitle: '過關！',
+      stats: [
+        ['分數', level.score],
+        ['打完', `${level.cleared} 個`],
+        ...(level.blasted ? [['強化消除', `${level.blasted} 個`] as const] : []),
+        ['最高連擊', level.bestCombo],
+        ['打錯', `${level.mistakes} 次`],
+      ],
+      missed: level.landed,
+      missedTitle: '漏掉的詞條',
+      nextLabel: '玩下一關',
+    },
+    context,
+  );

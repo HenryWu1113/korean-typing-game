@@ -3,32 +3,18 @@
  * 單字於 2026-12-31 與 2027-01-01 逐一查過國立國語院「韓國語基礎辭典」（krdict.korean.go.kr）；中文意思為自行撰寫。
  * 句子與對話為自行編寫，尚未經母語者確認。
  */
-import type { ContentEntry } from './entry';
+import { entriesFor } from './entry';
 import type { SceneContent } from './scenes';
-import type { Register } from '../game/level';
 
-const word = (id: string, korean: string, meaning: string, extra: Partial<ContentEntry> = {}): ContentEntry => ({
-  id: `convenience-store/${id}`,
-  korean,
-  meaning,
-  register: null,
-  scene: '便利商店',
-  kind: '單字',
-  source: '自行挑選',
-  checked: '辭典',
-  ...extra,
-});
-
-const sentence = (id: string, korean: string, meaning: string, register: Register): ContentEntry =>
-  word(id, korean, meaning, { register, kind: '句子', source: '自行編寫', checked: '未確認' });
+const SCENE = { id: 'convenience-store', name: '便利商店' } as const;
+const { word, sentence } = entriesFor(SCENE);
 
 /** 關卡與 Boss 戰都會用到的句子。 */
 const PAY_BY_CARD = sentence('pay-by-card', '카드로 할게요', '我用卡付', '해요體');
 const CHOPSTICKS_TOO = sentence('chopsticks-too', '젓가락도 주세요', '也請給我筷子', '해요體');
 
 export const CONVENIENCE_STORE_SCENE: SceneContent = {
-  id: 'convenience-store',
-  name: '便利商店',
+  ...SCENE,
   levels: [
     {
       id: 'convenience-store-1',

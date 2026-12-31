@@ -26,7 +26,7 @@ export const levelSelectView = ({ scenes, statusOf, suggested, playerLevel, noti
       <h2>${scene.name}</h2>
       <ol class="levels">
         ${scene.levels.map((level, i) => levelCard(level, i + 1, statusOf(level.id), level.id === suggested)).join('')}
-        ${scene.boss ? bossCard(scene.boss, statusOf(scene.boss.id), scene.boss.id === suggested) : ''}
+        ${bossCard(scene.boss, statusOf(scene.boss.id), scene.boss.id === suggested)}
       </ol>`,
       )
       .join('')}
@@ -63,7 +63,7 @@ function levelCard({ id, name, entries }: LevelContent, number: number, status: 
 }
 
 const bossCard = ({ id, opponent, turns }: BossContent, status: LevelStatus, suggested: boolean): string =>
-  card(id, status, suggested, { label: 'Boss 戰', name: `和${opponent}對話`, content: `限時回應 ${turns.length} 句` }, 'boss-stage');
+  card(id, status, suggested, { label: 'Boss 戰', name: `和${opponent}對話`, content: `限時回應 ${turns.length} 句` }, 'boss-item');
 
 function card(
   id: string,

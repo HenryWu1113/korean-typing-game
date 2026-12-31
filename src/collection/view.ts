@@ -1,10 +1,10 @@
 import type { ContentEntry } from '../content/entry';
 import type { Stage } from '../progress/mastery';
+import { STAGE_HELP } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
 import { isTroubled, type MetEntry, type SceneCollection, type StatusFilter } from './collection';
 
 const STAGES: readonly Stage[] = [1, 2, 3];
-const STAGE_HELP: Record<Stage, string> = { 1: '有按鍵提示', 2: '沒有按鍵提示', 3: '只看中文' };
 
 const pips = (stage: Stage) => `<span class="pips" aria-hidden="true">${STAGES.map((s) => `<i class="${s <= stage ? 'on' : ''}"></i>`).join('')}</span>`;
 

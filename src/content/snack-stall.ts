@@ -3,31 +3,16 @@
  * id 用於存檔，發布後不可更改。單字於 2027-01-01 逐一查過國立國語院「韓國語基礎辭典」（krdict.korean.go.kr）；中文意思為自行撰寫。
  * Boss 戰只用極短的句子；對話為自行編寫，尚未經母語者確認。
  */
-import type { ContentEntry } from './entry';
+import { entriesFor } from './entry';
 import type { SceneContent } from './scenes';
 
-const word = (id: string, korean: string, meaning: string): ContentEntry => ({
-  id: `snack-stall/${id}`,
-  korean,
-  meaning,
-  register: null,
-  scene: '校門口小吃攤',
-  kind: '單字',
-  source: '自行挑選',
-  checked: '辭典',
-});
+const SCENE = { id: 'snack-stall', name: '校門口小吃攤' } as const;
+const { word, sentence } = entriesFor(SCENE);
 
-const reply = (id: string, korean: string, meaning: string): ContentEntry => ({
-  ...word(`boss-${id}`, korean, meaning),
-  register: '해요體',
-  kind: '句子',
-  source: '自行編寫',
-  checked: '未確認',
-});
+const reply = (id: string, korean: string, meaning: string) => sentence(`boss-${id}`, korean, meaning, '해요體');
 
 export const SNACK_STALL_SCENE: SceneContent = {
-  id: 'snack-stall',
-  name: '校門口小吃攤',
+  ...SCENE,
   timeScale: 1.25,
   levels: [
     {

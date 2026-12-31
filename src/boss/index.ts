@@ -1,16 +1,12 @@
 import type { BossContent } from '../content/scenes';
-import type { StageRun } from '../game';
+import { runChallenge, type ChallengeRun } from '../challenge';
 import type { XpGain } from '../progress/player-level';
 import { configFor, DIFFICULTIES } from '../game/difficulty';
 import { announce, announceCombo, burst, damageNumber, thud } from '../game/effects';
-import { pausedView } from '../game/view';
 import { onClick, type StartMode } from '../ui/mode';
-import { bindSoundToggles } from '../ui/sound-toggles';
 import { createBattle, currentTurn, isOver, strike, tick, type BossBattle, type BossLine, type BossOutcome } from './battle';
 import { answer, bossShell, bubble, clockText, hud, isMissed, keys, message, resultView, WARNING_SECONDS, type BossHint } from './view';
 
-/** 單一影格最多推進的秒數，避免卡頓後時間突然用完。 */
-const MAX_FRAME_SECONDS = 0.1;
 /** 過關後先讓對方說完最後一句，再顯示結果。 */
 const CLOSING_MS = 1700;
 const WON_RESULT_MS = 4200;
@@ -19,7 +15,8 @@ const LOST_RESULT_MS = 2500;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
-export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root, { stage, sound, difficulty }) => {
+/** Boss 戰不記錄熟練度。 */
+export const startBoss = (boss: BossContent, run: ChallengeRun): StartMode => (root, { sceneView, sound, difficulty }) => {
   const { name: difficultyName } = DIFFICULTIES[difficulty.current];
   const config = configFor(difficulty.current, run.timeScale);
   root.innerHTML = bossShell(boss.opponent);
@@ -31,10 +28,23 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
   let wonNotes: string[] = [];
   let xp: XpGain | null = null;
   let hint: BossHint = { ...NO_HINT, shiftHeld: false };
-  let paused = false;
   let endings: number[] = [];
-  let frame = 0;
-  let previous = 0;
+
+  const challenge = runChallenge(root, sound, run, {
+    isPlaying: () => !isOver(battle),
+    isWon: () => battle.phase === 'won',
+    advance(seconds) {
+      apply(tick(battle, seconds));
+      drawClock();
+    },
+    restart() {
+      cancelEndings();
+      battle = createBattle(boss.turns, config);
+      hint = { ...hint, ...NO_HINT };
+      speakTurn();
+      draw();
+    },
+  });
 
   function apply({ battle: next, events }: BossOutcome, code: string | null = null): void {
     const before = battle;
@@ -52,7 +62,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
       if (event.kind === 'timedOut') {
         thud(field);
         sound.play('landed');
-        stage.react('timedOut');
+        sceneView.react('timedOut');
         if (!isOver(battle)) say(boss.retry);
       }
     }
@@ -65,7 +75,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
 
   function speakTurn(): void {
     say(currentTurn(battle).line);
-    stage.react('spoke');
+    sceneView.react('spoke');
   }
 
   function say(line: BossLine): void {
@@ -86,7 +96,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
     damageNumber(field, damage, at);
     sound.play('cleared');
     sound.play('blasted');
-    stage.react(battle.phase === 'won' ? 'beaten' : 'replied');
+    sceneView.react(battle.phase === 'won' ? 'beaten' : 'replied');
   }
 
   function end(): void {
@@ -109,12 +119,12 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
   function showResult(): void {
     cancelEndings();
     if (xp?.leveledUp) sound.play('levelUp');
-    showOverlay(resultView(battle, { name: run.name, difficultyName, notes: wonNotes, xp, hasNext: run.next !== null }));
+    challenge.showOverlay(resultView(battle, { name: run.name, difficultyName, notes: wonNotes, xp, hasNext: run.next !== null }));
   }
 
   function draw(): void {
     part('.hud').innerHTML = hud(battle, difficultyName);
-    onClick(root, '#pause', pause);
+    onClick(root, '#pause', challenge.pause);
     const ratio = battle.stamina / battle.maxStamina;
     for (const bar of root.querySelectorAll<HTMLElement>('.stamina-bar i')) bar.style.width = `${ratio * 100}%`;
     part('.stamina-bar').setAttribute('aria-label', `耐力剩 ${Math.ceil(ratio * 100)}%`);
@@ -137,53 +147,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
     clock.classList.toggle('urgent', battle.phase === 'answering' && battle.timeLeft <= WARNING_SECONDS);
   }
 
-  function showOverlay(html: string): void {
-    overlay.innerHTML = html;
-    overlay.hidden = false;
-    bindSoundToggles(overlay, sound);
-    onClick(overlay, '#resume', resume);
-    onClick(overlay, '#restart', restart);
-    onClick(overlay, '#next', () => run.next?.());
-    onClick(overlay, '#exit', run.leave);
-  }
-
-  function pause(): void {
-    if (paused || isOver(battle)) return;
-    paused = true;
-    sound.stopSpeaking();
-    // 避免焦點留在暫停按鈕上，讓 Enter 能直接繼續。
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    showOverlay(pausedView(run.name));
-  }
-
-  function resume(): void {
-    paused = false;
-    overlay.hidden = true;
-  }
-
-  function restart(): void {
-    sound.stopSpeaking();
-    cancelEndings();
-    battle = createBattle(boss.turns, config);
-    hint = { ...hint, ...NO_HINT };
-    resume();
-    speakTurn();
-    draw();
-  }
-
-  function loop(now: number): void {
-    frame = requestAnimationFrame(loop);
-    const seconds = Math.min((now - previous) / 1000, MAX_FRAME_SECONDS);
-    previous = now;
-    if (paused || isOver(battle)) return;
-    apply(tick(battle, seconds));
-    drawClock();
-  }
-
-  const alignScene = () => stage.closeUp(part('.opponent').getBoundingClientRect());
-  const onHidden = () => document.hidden && pause();
-  document.addEventListener('visibilitychange', onHidden);
-  window.addEventListener('blur', pause);
+  const alignScene = () => sceneView.closeUp(part('.opponent').getBoundingClientRect());
   // 區域大小會隨回應的行數改變，因此直接觀察。
   const resized = new ResizeObserver(alignScene);
   resized.observe(part('.opponent'));
@@ -191,21 +155,16 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
   draw();
   speakTurn();
   alignScene();
-  previous = performance.now();
-  frame = requestAnimationFrame(loop);
 
   return {
     onStroke(stroke) {
       if (stroke.code === 'Enter') {
-        if (isOver(battle)) {
-          if (overlay.hidden) showResult();
-          else if (battle.phase === 'won' && run.next) run.next();
-          else restart();
-        } else if (paused) resume();
-        else pause();
+        // 結束後還在等結果畫面時，先直接顯示結果。
+        if (isOver(battle) && overlay.hidden) showResult();
+        else challenge.enter();
         return true;
       }
-      if (paused || isOver(battle)) return false;
+      if (challenge.paused || isOver(battle)) return false;
       const outcome = strike(battle, stroke);
       apply(outcome, stroke.code);
       // 稍停時還沒停手的空白鍵也不該捲動頁面。
@@ -216,13 +175,11 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
       part('.keys').innerHTML = keys(battle, hint);
     },
     stop() {
-      cancelAnimationFrame(frame);
+      challenge.stop();
       cancelEndings();
       resized.disconnect();
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', pause);
       window.removeEventListener('resize', alignScene);
-      stage.closeUp(null);
+      sceneView.closeUp(null);
     },
   };
 };

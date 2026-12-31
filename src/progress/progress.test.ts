@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_MASTERY, type Mastery } from './mastery';
-import { levelStatus, nextLevelId, stagesLeft } from './unlock';
+import { levelStatus, nextLevelId, challengesLeft } from './unlock';
 import { openProgress, type ProgressStorage } from './store';
 import { SCENES } from '../content/scenes';
 
@@ -259,7 +259,7 @@ describe('新手場景加上 Boss 戰之前的存檔', () => {
 });
 
 describe('解鎖', () => {
-  const scenes = [{ levels: [{ id: 'a-1' }, { id: 'a-2' }] }, { levels: [{ id: 'b-1' }] }];
+  const scenes = [{ levels: [{ id: 'a-1' }], boss: { id: 'a-2' } }, { levels: [], boss: { id: 'b-1' } }];
   const statuses = (...cleared: string[]) => ['a-1', 'a-2', 'b-1'].map((id) => levelStatus(scenes, cleared, id));
 
   it('依序解鎖，打完一個場景後解鎖下一個場景', () => {
@@ -268,14 +268,13 @@ describe('解鎖', () => {
     expect(statuses('a-1', 'a-2')).toEqual(['cleared', 'cleared', 'open']);
   });
 
-  it('Boss 戰接在場景的關卡之後，打完才解鎖下一個場景；沒有 Boss 戰的場景以最後一關代替', () => {
-    const withBoss = [{ levels: [{ id: 'a-1' }], boss: { id: 'a-boss' } }, { levels: [{ id: 'b-1' }] }, { levels: [{ id: 'c-1' }] }];
+  it('Boss 戰接在場景的關卡之後，打完才解鎖下一個場景', () => {
+    const withBoss = [{ levels: [{ id: 'a-1' }], boss: { id: 'a-boss' } }, { levels: [{ id: 'b-1' }], boss: { id: 'b-boss' } }];
     const statusOf = (id: string, ...cleared: string[]) => levelStatus(withBoss, cleared, id);
     expect(statusOf('a-boss')).toBe('locked');
     expect(statusOf('a-boss', 'a-1')).toBe('open');
     expect(statusOf('b-1', 'a-1')).toBe('locked');
     expect(statusOf('b-1', 'a-1', 'a-boss')).toBe('open');
-    expect(statusOf('c-1', 'a-1', 'a-boss', 'b-1')).toBe('open');
     expect(nextLevelId(withBoss, ['a-1'])).toBe('a-boss');
   });
 
@@ -290,13 +289,13 @@ describe('解鎖', () => {
   });
 
   it('數得出還有幾個沒過關，跳過的也算，不認得的紀錄不影響', () => {
-    expect(stagesLeft(scenes, [])).toBe(3);
-    expect(stagesLeft(scenes, ['a-2', 'b-1', '已移除的關卡'])).toBe(1);
-    expect(stagesLeft(scenes, ['a-1', 'a-2', 'b-1'])).toBe(0);
+    expect(challengesLeft(scenes, [])).toBe(3);
+    expect(challengesLeft(scenes, ['a-2', 'b-1', '已移除的關卡'])).toBe(1);
+    expect(challengesLeft(scenes, ['a-1', 'a-2', 'b-1'])).toBe(0);
   });
 
   it('前面加了新場景時，原本開放的關卡維持開放，並建議接著玩原本的進度', () => {
-    const grown = [{ levels: [{ id: 'new-1' }, { id: 'new-2' }] }, { levels: [{ id: 'a-1' }, { id: 'a-2' }, { id: 'a-3' }] }];
+    const grown = [{ levels: [{ id: 'new-1' }], boss: { id: 'new-2' } }, { levels: [{ id: 'a-1' }, { id: 'a-2' }], boss: { id: 'a-3' } }];
     const cleared = ['a-1', 'a-2'];
     expect(['new-1', 'new-2', 'a-1', 'a-2', 'a-3'].map((id) => levelStatus(grown, cleared, id))).toEqual([
       'open', 'locked', 'cleared', 'cleared', 'open',

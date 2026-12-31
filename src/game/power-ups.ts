@@ -50,7 +50,7 @@ export const POWER_UP_TEXT: Record<PowerUp, { name: string; icon: string; first:
   shield: { name: '護盾', icon: '🛡️', first: '抵擋一次落地，不扣愛心', again: '再多抵擋一次落地' },
   heal: { name: '回血', icon: '💗', first: '馬上恢復一顆愛心', again: '馬上再恢復一顆愛心' },
   comboBonus: { name: '連擊加分', icon: '🔥', first: '連擊越高，打完詞條的分數越多', again: '連擊加的分數再提高' },
-  freeze: { name: '冰凍', icon: '❄️', first: '每 15 連擊，全場停住 2 秒', again: '每次多停住 1 秒' },
+  freeze: { name: '冰凍', icon: '❄️', first: `每 ${FREEZE_EVERY} 連擊，全場停住 ${FREEZE_SECONDS} 秒`, again: `每次多停住 ${EXTRA_FREEZE_SECONDS} 秒` },
   autoFinal: { name: '自動終聲', icon: '✨', first: '自動填入終聲；靠它打完的詞條不計入熟練度' },
   crit: { name: '暴擊', icon: '⚡', first: '打完只看中文的詞條時，清除全場' },
 };

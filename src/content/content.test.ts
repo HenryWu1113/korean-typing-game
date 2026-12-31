@@ -27,7 +27,7 @@ describe.each(ENTRIES)('$korean', (entry) => {
   });
 });
 
-const BOSSES = SCENES.flatMap((scene) => scene.boss ?? []);
+const BOSSES = SCENES.map((scene) => scene.boss);
 
 describe.each(BOSSES)('Boss 戰 $id', ({ turns, retry, closing }) => {
   it('每句回應都能打完，且標示口吻、來源與核對狀態', () => {
@@ -56,7 +56,7 @@ it('關卡與所有 Boss 戰中，同一個 id 或同一句韓文都是同一個
 });
 
 it('Boss 戰與關卡的 id 沒有重複', () => {
-  const ids = [...LEVELS, ...BOSSES].map((stage) => stage.id);
+  const ids = [...LEVELS, ...BOSSES].map((challenge) => challenge.id);
   expect(new Set(ids).size).toBe(ids.length);
 });
 
@@ -90,9 +90,9 @@ describe('校門口小吃攤（新手場景）', () => {
 
   it('Boss 戰的 id 不可更改，只用 3–5 句初學者打得出來的極短句', () => {
     const { boss } = SCENES[0]!;
-    expect(boss!.id).toBe('snack-stall-boss');
-    expect([3, 4, 5]).toContain(boss!.turns.length);
-    for (const { reply } of boss!.turns) expect(startTyping(reply.korean).steps.length).toBeLessThanOrEqual(15);
+    expect(boss.id).toBe('snack-stall-boss');
+    expect([3, 4, 5]).toContain(boss.turns.length);
+    for (const { reply } of boss.turns) expect(startTyping(reply.korean).steps.length).toBeLessThanOrEqual(15);
   });
 
   it('每關開始前都有重點說明', () => {
@@ -132,8 +132,8 @@ describe('便利商店', () => {
 
   it('Boss 戰的 id 不可更改，對話共 6–8 句', () => {
     const { boss } = SCENES.find((scene) => scene.id === 'convenience-store')!;
-    expect(boss!.id).toBe('convenience-store-boss');
-    expect([6, 7, 8]).toContain(boss!.turns.length);
+    expect(boss.id).toBe('convenience-store-boss');
+    expect([6, 7, 8]).toContain(boss.turns.length);
   });
 
   it('每關約 9 個新詞條，共 27 個單字、8 句句子', () => {
@@ -155,8 +155,8 @@ describe('咖啡廳', () => {
   it('是最後一個場景；關卡與 Boss 戰的 id 不可更改，否則玩家會失去進度', () => {
     expect(SCENES.at(-1)!.id).toBe('cafe');
     expect(levels.map((l) => l.id)).toEqual([1, 2, 3, 4].map((n) => `cafe-${n}`));
-    expect(boss!.id).toBe('cafe-boss');
-    expect([6, 7, 8]).toContain(boss!.turns.length);
+    expect(boss.id).toBe('cafe-boss');
+    expect([6, 7, 8]).toContain(boss.turns.length);
   });
 
   it('每關約 9 個新詞條，共 28 個單字、9 句句子，半語與해요體都有', () => {

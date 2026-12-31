@@ -1,5 +1,5 @@
+import { dropFocus, runChallenge, type ChallengeRun } from '../challenge';
 import { onClick, type StartMode } from '../ui/mode';
-import { bindSoundToggles } from '../ui/sound-toggles';
 import { configFor, DIFFICULTIES } from './difficulty';
 import { announce, announceCombo, burst, chainBeam, shieldFlash, thud, type Point } from './effects';
 import { hintAfter, NO_HINT } from './hint';
@@ -16,12 +16,10 @@ import {
   type Outcome,
 } from './level';
 import type { MasteryTracker, StageChange } from '../progress/tracker';
-import type { Played, XpGain } from '../progress/player-level';
+import type { XpGain } from '../progress/player-level';
 import type { PowerUp } from './power-ups';
-import { choiceView, clearedNote, hud, keys, message, pausedView, playShell, resultView, stageNote, words, type PlayHint } from './view';
+import { choiceView, clearedNote, hud, keys, message, playShell, resultView, stageNote, words, type PlayHint } from './view';
 
-/** 單一影格最多推進的秒數，避免卡頓後詞條瞬間落地。 */
-const MAX_FRAME_SECONDS = 0.1;
 const CLEARED_MS = 900;
 const STAGE_NOTE_MS = 2200;
 /** 升降階的說明與詞條上下錯開多少，避免蓋住得分；1 是整個落下區的高度。 */
@@ -29,30 +27,17 @@ const STAGE_NOTE_GAP = 0.2;
 /** 玩家可能還在打字，選擇畫面出現後隔這麼久才接受選擇。 */
 const CHOICE_GUARD_MS = 1000;
 
-/** 要玩的關卡，以及它與選關畫面、進度之間的關係。 */
-export interface LevelRun {
-  name: string;
-  /** 場景的時間倍數，疊加在難度上。 */
-  timeScale?: number;
+/** 要玩的關卡。 */
+export interface LevelRun extends ChallengeRun {
   /** 每次開始或重玩時重新安排詞條。 */
   planWaves(): Entry[][];
   /** 決定各詞條的提示階段，並在事件發生當下記錄熟練度。 */
   mastery: MasteryTracker;
   /** 目前可能出現在三選一的強化。 */
   powerUps(): PowerUp[];
-  /** 過關或失敗時呼叫一次，當下就存檔。 */
-  earnXp(played: Played): XpGain;
-  /** 過關時呼叫一次，回傳結果畫面要補充的話。 */
-  onWon(): string[];
-  /** 過關後接著玩的下一關；沒有時為 null。 */
-  next: (() => void) | null;
-  leave(): void;
 }
 
-/** Boss 戰與關卡共用的部分。Boss 戰不記錄熟練度。 */
-export type StageRun = Omit<LevelRun, 'planWaves' | 'mastery' | 'powerUps'>;
-
-export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
+export const startLevel = (run: LevelRun): StartMode => (root, { sceneView, sound, difficulty }) => {
   const { name: difficultyName } = DIFFICULTIES[difficulty.current];
   const config = configFor(difficulty.current, run.timeScale);
   root.innerHTML = playShell();
@@ -70,12 +55,23 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   let wonNotes: string[] = [];
   let xp: XpGain | null = null;
   let hint: PlayHint = { ...NO_HINT, shiftHeld: false };
-  let paused = false;
   /** 這次冰凍總共幾秒。 */
   let frozenFor = 1;
   let choosableAt = 0;
-  let frame = 0;
-  let previous = 0;
+
+  const challenge = runChallenge(root, sound, run, {
+    isPlaying: () => level.status === 'playing',
+    isWon: () => level.status === 'won',
+    advance(seconds) {
+      apply(tick(level, seconds));
+      place();
+    },
+    restart() {
+      level = newLevel();
+      hint = { ...hint, ...NO_HINT };
+      draw();
+    },
+  });
 
   function apply(outcome: Outcome, code: string | null = null): void {
     const { level: next, events } = outcome;
@@ -105,7 +101,7 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
       }
       if (event.kind === 'landed') thud(field);
       if (event.kind !== 'spawned' && event.kind !== 'revealed') sound.play(event.kind, level.combo);
-      if (event.kind === 'cleared' || event.kind === 'landed') stage.react(event.kind);
+      if (event.kind === 'cleared' || event.kind === 'landed') sceneView.react(event.kind);
     }
     if (events.length > 0) draw();
     if (!ended) return;
@@ -124,9 +120,9 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     text.classList.toggle('miss', hint.miss !== null);
     part('.keys').innerHTML = keys(level, hint);
     place();
-    onClick(root, '#pause', pause);
+    onClick(root, '#pause', challenge.pause);
     if (level.status === 'won' || level.status === 'lost') {
-      showOverlay(resultView(level, { difficultyName, levelName: run.name, notes: wonNotes, xp, hasNext: run.next !== null }));
+      challenge.showOverlay(resultView(level, { difficultyName, name: run.name, notes: wonNotes, xp, hasNext: run.next !== null }));
     }
   }
 
@@ -178,19 +174,9 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     setTimeout(() => element.remove(), STAGE_NOTE_MS);
   }
 
-  function showOverlay(html: string): void {
-    overlay.innerHTML = html;
-    overlay.hidden = false;
-    bindSoundToggles(overlay, sound);
-    onClick(overlay, '#resume', resume);
-    onClick(overlay, '#restart', restart);
-    onClick(overlay, '#next', () => run.next?.());
-    onClick(overlay, '#exit', run.leave);
-  }
-
   function askPowerUp(): void {
     choosableAt = performance.now() + CHOICE_GUARD_MS;
-    showOverlay(choiceView(level));
+    challenge.showOverlay(choiceView(level));
     for (const button of overlay.querySelectorAll<HTMLElement>('[data-power-up]')) {
       button.addEventListener('click', () => choose(button.dataset.powerUp as PowerUp));
     }
@@ -199,53 +185,17 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   function choose(kind: PowerUp | undefined): void {
     if (!kind || level.status !== 'choosing' || performance.now() < choosableAt) return;
     level = choosePowerUp(level, kind);
-    overlay.hidden = true;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    challenge.hideOverlay();
+    dropFocus();
     sound.play('chosen');
     announce(field, `第 ${level.wave} 波`);
     draw();
   }
 
-  function pause(): void {
-    if (paused || level.status !== 'playing') return;
-    paused = true;
-    sound.stopSpeaking();
-    // 避免焦點留在暫停按鈕上，讓 Enter 能直接繼續。
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    showOverlay(pausedView(run.name));
-  }
-
-  function resume(): void {
-    paused = false;
-    overlay.hidden = true;
-  }
-
-  function restart(): void {
-    sound.stopSpeaking();
-    level = newLevel();
-    hint = { ...hint, ...NO_HINT };
-    resume();
-    draw();
-  }
-
-  function loop(now: number): void {
-    frame = requestAnimationFrame(loop);
-    const seconds = Math.min((now - previous) / 1000, MAX_FRAME_SECONDS);
-    previous = now;
-    if (paused || level.status !== 'playing') return;
-    apply(tick(level, seconds));
-    place();
-  }
-
-  const alignScene = () => stage.alignGround(field.getBoundingClientRect().bottom);
-  const onHidden = () => document.hidden && pause();
-  document.addEventListener('visibilitychange', onHidden);
-  window.addEventListener('blur', pause);
+  const alignScene = () => sceneView.alignGround(field.getBoundingClientRect().bottom);
   window.addEventListener('resize', alignScene);
   draw();
   alignScene();
-  previous = performance.now();
-  frame = requestAnimationFrame(loop);
 
   return {
     onStroke(stroke) {
@@ -256,13 +206,10 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
         return stroke.code !== 'Tab';
       }
       if (stroke.code === 'Enter') {
-        if (level.status === 'won' && run.next) run.next();
-        else if (level.status !== 'playing') restart();
-        else if (paused) resume();
-        else pause();
+        challenge.enter();
         return true;
       }
-      if (paused || level.status !== 'playing') return false;
+      if (challenge.paused || level.status !== 'playing') return false;
       if (stroke.code === 'Escape') {
         level = releaseLock(level);
         hint = { ...hint, ...NO_HINT };
@@ -278,11 +225,9 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
       part('.keys').innerHTML = keys(level, hint);
     },
     stop() {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', pause);
+      challenge.stop();
       window.removeEventListener('resize', alignScene);
-      stage.alignGround(null);
+      sceneView.alignGround(null);
     },
   };
 };

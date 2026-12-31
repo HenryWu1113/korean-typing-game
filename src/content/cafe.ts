@@ -3,24 +3,11 @@
  * 單字於 2027-01-01 逐一查過國立國語院「韓國語基礎辭典」（krdict.korean.go.kr）；中文意思為自行撰寫。
  * 句子與對話為自行編寫，尚未經母語者確認。
  */
-import type { ContentEntry } from './entry';
+import { entriesFor } from './entry';
 import type { SceneContent } from './scenes';
-import type { Register } from '../game/level';
 
-const word = (id: string, korean: string, meaning: string, extra: Partial<ContentEntry> = {}): ContentEntry => ({
-  id: `cafe/${id}`,
-  korean,
-  meaning,
-  register: null,
-  scene: '咖啡廳',
-  kind: '單字',
-  source: '自行挑選',
-  checked: '辭典',
-  ...extra,
-});
-
-const sentence = (id: string, korean: string, meaning: string, register: Register, note?: string): ContentEntry =>
-  word(id, korean, meaning, { register, kind: '句子', source: '自行編寫', checked: '未確認', ...(note ? { note } : {}) });
+const SCENE = { id: 'cafe', name: '咖啡廳' } as const;
+const { word, sentence } = entriesFor(SCENE);
 
 /** 關卡與 Boss 戰都會用到的句子。 */
 const ONE_ICED_AMERICANO = sentence('one-iced-americano', '아아 한 잔 주세요', '請給我一杯冰美式', '해요體');
@@ -29,8 +16,7 @@ const WHICH_IS_GOOD = sentence('which-is-good', '어떤 게 맛있어요?', '哪
 const HAVE_WIFI = sentence('have-wifi', '와이파이 돼요?', '有 Wi-Fi 可以用嗎？', '해요體');
 
 export const CAFE_SCENE: SceneContent = {
-  id: 'cafe',
-  name: '咖啡廳',
+  ...SCENE,
   levels: [
     {
       id: 'cafe-1',

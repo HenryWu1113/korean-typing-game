@@ -89,7 +89,7 @@ it('從頭依序過關時，第 2 關解鎖冰凍，第一個場景結束前後�
       expect(level.status).toBe('won');
       play(level.strokes);
     }
-    if (boss) play(createBattle(boss.turns, configFor('normal')).maxStamina);
+    play(createBattle(boss.turns, configFor('normal')).maxStamina);
   }
   const gamesTo = (level: number) => reached.findIndex((l) => l >= level) + 1;
   expect(gamesTo(2)).toBe(2);

@@ -1,8 +1,7 @@
+import { resultView as resultPanel, type ResultContext } from '../challenge/view';
 import { tileGroups } from '../game/view';
 import { expectedSymbol, viewChars } from '../typing/session';
-import { heartIcons, keyboard, pressHint, symbolName, target } from '../ui/parts';
-import { xpView } from '../ui/xp';
-import type { XpGain } from '../progress/player-level';
+import { heartIcons, keyboard, pressHint, restartedMark, symbolName, target } from '../ui/parts';
 import { currentTurn, type BossBattle, type BossEvent, type BossLine } from './battle';
 
 export interface BossHint {
@@ -56,7 +55,7 @@ export function answer(battle: BossBattle, miss: BossHint['miss']): string {
     <p class="meaning"><small>${isMissed(battle) ? '你漏了紅色的部分' : '你要說'}</small> ${meaning}${register ? ` <span class="register">${register}</span>` : ''}</p>
     ${target(chars)}
     <div class="tiles" lang="ko">${tileGroups(chars, miss !== null)}</div>
-    ${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`;
+    ${restartedMark(miss)}`;
 }
 
 export function clockText({ phase, timeLeft }: BossBattle, opponent: string): string {
@@ -86,37 +85,20 @@ const expectedNow = ({ phase, typing }: BossBattle) =>
 export const keys = (battle: BossBattle, { wrongCode, shiftHeld }: BossHint) =>
   keyboard({ expected: expectedNow(battle), wrongCode, shiftHeld });
 
-export interface BossResult {
-  name: string;
-  difficultyName: string;
-  notes: string[];
-  xp: XpGain | null;
-  hasNext: boolean;
-}
-
-export function resultView(battle: BossBattle, { name, difficultyName, notes, xp, hasNext }: BossResult): string {
-  const won = battle.phase === 'won';
-  const toNext = won && hasNext;
-  const missed = [...new Set(battle.missed)];
-  return `
-    <section class="sign panel">
-      <h1>${won ? '對話成功，過關！' : '愛心用完了'}</h1>
-      <p>${name}</p>
-      ${won ? notes.map((note) => `<p class="note">${note}</p>`).join('') : ''}
-      ${xp ? xpView(xp) : ''}
-      <dl>
-        <div><dt>難度</dt><dd>${difficultyName}</dd></div>
-        <div><dt>分數</dt><dd>${battle.score}</dd></div>
-        <div><dt>剩下愛心</dt><dd>${battle.hearts} 顆</dd></div>
-        <div><dt>最高連擊</dt><dd>${battle.bestCombo}</dd></div>
-        <div><dt>打錯</dt><dd>${battle.mistakes} 次</dd></div>
-      </dl>
-      ${missed.length ? `<p>超時的回應</p><ul class="missed-list">${missed.map((e) => `<li><b lang="ko">${e.korean}</b> ${e.meaning}</li>`).join('')}</ul>` : ''}
-      <div class="actions">
-        ${toNext ? '<button type="button" id="next">前往下一個場景</button>' : ''}
-        <button type="button" ${toNext ? 'class="secondary"' : ''} id="restart">再玩一次</button>
-        <button type="button" class="secondary" id="exit">回到選關</button>
-      </div>
-      <p class="tip">按 Enter ${toNext ? '前往下一個場景' : '再玩一次'}</p>
-    </section>`;
-}
+export const resultView = (battle: BossBattle, context: ResultContext): string =>
+  resultPanel(
+    {
+      won: battle.phase === 'won',
+      wonTitle: '對話成功，過關！',
+      stats: [
+        ['分數', battle.score],
+        ['剩下愛心', `${battle.hearts} 顆`],
+        ['最高連擊', battle.bestCombo],
+        ['打錯', `${battle.mistakes} 次`],
+      ],
+      missed: battle.missed,
+      missedTitle: '超時的回應',
+      nextLabel: '前往下一個場景',
+    },
+    context,
+  );

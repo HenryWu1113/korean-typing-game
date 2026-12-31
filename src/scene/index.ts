@@ -20,7 +20,8 @@ export type { Reaction };
 /** 畫面上的一塊區域，單位為像素。 */
 export type Area = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
-export interface Stage {
+/** 遊戲背後的 3D 街景。 */
+export interface SceneView {
   /** 換成某個場景的布景，並釋放前一個。 */
   show(id: SceneId): void;
   /** 場景人物對遊戲中發生的事做出反應。 */
@@ -41,7 +42,7 @@ const GROUND = new Vector3(0, 0, 1.9);
 const CLOSE_UP = { width: 0.8, height: 0.86, distance: 2.6 };
 const NEAR = 0.5;
 
-export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
+export async function createSceneView(canvas: HTMLCanvasElement): Promise<SceneView> {
   const renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   const models = await loadModels();
   renderer.toneMapping = ACESFilmicToneMapping;

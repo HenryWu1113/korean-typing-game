@@ -38,8 +38,8 @@ export interface SceneContent {
   /** 疊加在難度上的時間倍數，越大越慢；沒寫就是難度原本的節奏。 */
   timeScale?: number;
   levels: readonly LevelContent[];
-  /** 打完所有關卡後的 Boss 戰；沒有時，打完最後一關就解鎖下一個場景。 */
-  boss?: BossContent;
+  /** 打完所有關卡後的 Boss 戰，過關就解鎖下一個場景。 */
+  boss: BossContent;
 }
 
 export const SCENES: readonly SceneContent[] = [SNACK_STALL_SCENE, CONVENIENCE_STORE_SCENE, CAFE_SCENE];
