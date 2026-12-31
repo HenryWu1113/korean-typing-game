@@ -16,15 +16,15 @@ const PINE = '#1f4a3c';
 /** 店面寬度、地板高度、柱高與深度。 */
 const CAFE = { width: 5.3, floor: 0.12, beam: 1.62, depth: 2.4 };
 /** 吧台中心與檯面高度。 */
-const COUNTER = { x: 1.12, z: -0.72, width: 2.5, top: 0.6 };
+const COUNTER = { x: 1.12, z: -0.72, width: 2.5, top: 0.5 };
 
 /** 月光下的韓屋咖啡廳：瓦片屋頂、木柱與暖黃的吊燈，和旁邊的樓房形成對比。 */
 export const buildCafe: BuildPlace = (models) => ({
   object: new Group().add(house(), roof(), bar(), seats(), terrace(), moon()),
   actor: createActor(models, {
-    at: [1.28, 0.18, -1.3],
+    at: [1.28, 0.2, -1.3],
     scale: 1.45,
-    faceY: 0.89,
+    faceY: 0.86,
     clearFrom: -0.36,
     dress: dressBarista,
   }),

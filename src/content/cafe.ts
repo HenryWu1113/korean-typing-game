@@ -38,7 +38,7 @@ export const CAFE_SCENE: SceneContent = {
       entries: [
         word('menu', '메뉴', '菜單'),
         word('coffee', '커피', '咖啡'),
-        word('latte', '라떼', '拿鐵', { note: '標準寫法是라테，但店裡幾乎都寫라떼；辭典兩者都收。' }),
+        word('latte', '라떼', '拿鐵', { note: '標準寫法是라테，店裡多寫라떼。' }),
         word('green-tea', '녹차', '綠茶'),
         word('juice', '주스', '果汁'),
         word('strawberry', '딸기', '草莓'),
