@@ -2,6 +2,7 @@ import {
   CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, SphereGeometry, TorusGeometry, type BufferGeometry, type Material, type Object3D,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createActor } from '../actor';
 import type { Models } from '../models';
 import { box, matte } from '../parts';
@@ -18,10 +19,10 @@ const STALL = { x: -0.45, width: 3.9, counter: 0.52 };
 export const buildSnackStall: BuildPlace = (models) => ({
   object: new Group().add(stall(models), school(), wall(), trees(), corner(models)),
   actor: createActor(models, {
-    at: [STALL.x + 0.02, 0.27, -0.42],
+    at: [STALL.x + 0.02, 0.27, -0.74],
     scale: 1.45,
     faceY: 0.98,
-    clearFrom: -0.14,
+    clearFrom: -0.2,
     dress: dressCook,
   }),
   atmosphere: {
@@ -38,14 +39,14 @@ function put(geometry: BufferGeometry, material: Material | Material[], at: [num
   return mesh;
 }
 
-/** 老闆：紅圍裙加黃頭巾。掛在骨架上，跟著動作一起動。 */
+/** 老闆：紅圍裙加紅邊的黃頭巾。掛在骨架上，跟著動作一起動。 */
 function dressCook(body: Object3D): void {
   const scarf = matte(0xffd23e);
-  const cap = put(new SphereGeometry(0.295, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), scarf, [0, 0.16, 0]);
-  cap.scale.set(1, 0.85, 0.95);
-  const knot = put(new ConeGeometry(0.07, 0.16, 6), scarf, [0, 0.2, -0.3]);
+  const cap = put(new RoundedBoxGeometry(0.43, 0.19, 0.49, 4, 0.07), scarf, [0, 0.29, 0]);
+  const hem = put(new RoundedBoxGeometry(0.44, 0.045, 0.5, 3, 0.02), matte(0xd8321f), [0, 0.235, 0]);
+  const knot = put(new ConeGeometry(0.07, 0.16, 6), scarf, [0, 0.24, -0.28]);
   knot.rotation.x = -0.9;
-  body.getObjectByName('head')?.add(cap, knot);
+  body.getObjectByName('head')?.add(cap, hem, knot);
   body.getObjectByName('torso')?.add(box([0.25, 0.17, 0.03], [0, 0.08, 0.13], matte(0xd8321f)));
 }
 
