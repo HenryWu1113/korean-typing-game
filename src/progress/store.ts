@@ -3,7 +3,9 @@ import { parseMastery, type Mastery } from './mastery';
 
 const STORAGE_KEY = 'korean-typing-game.progress';
 /** 改變既有欄位的意義時才加一，並在 read 轉換舊資料；只新增欄位不必改。 */
-const VERSION = 1;
+const VERSION = 2;
+/** 第 1 版時新手場景還沒有 Boss 戰，打完第 4 關就開放便利商店；當時已開放的不可重新鎖上。 */
+const OPENED_IN_V1 = { after: 'snack-stall-4', level: 'convenience-store-1' };
 
 export type ProgressStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -13,6 +15,8 @@ export type ProgressProblem = 'corrupt' | 'unavailable';
 export interface ProgressStore {
   /** 已過關的關卡與 Boss 戰 id。 */
   readonly cleared: readonly string[];
+  /** 依舊規則已經開放的關卡，解鎖順序改變後仍維持開放。 */
+  readonly opened: readonly string[];
   /** 以詞條 id 記錄的熟練度；沒有紀錄代表還沒遇過。 */
   readonly mastery: Readonly<Record<string, Mastery>>;
   /** 累積的經驗值，見 player-level.ts。 */
@@ -26,6 +30,7 @@ export interface ProgressStore {
 interface Saved {
   version: number;
   cleared: string[];
+  opened?: string[];
   mastery?: Record<string, Mastery>;
   xp?: number;
   /** 不認得的欄位原樣留著，較新版本存的資料不會被舊版本弄丟。 */
@@ -47,6 +52,9 @@ export function openProgress(storage: () => ProgressStorage = () => localStorage
   return {
     get cleared() {
       return saved.cleared;
+    },
+    get opened() {
+      return saved.opened ?? [];
     },
     get mastery() {
       return saved.mastery ?? {};
@@ -81,15 +89,24 @@ function read(storage: () => ProgressStorage): { saved: Saved; problem: Progress
 
   const data = parseObject(text);
   if (!data) return { saved: empty, problem: 'corrupt' };
-  const list: unknown[] = Array.isArray(data.cleared) ? data.cleared : [];
-  const cleared = list.filter((id): id is string => typeof id === 'string');
-  const version = typeof data.version === 'number' ? Math.max(data.version, VERSION) : VERSION;
+  const { ids: cleared, intact: clearedIntact } = readIds(data.cleared);
+  const savedVersion = typeof data.version === 'number' ? data.version : 1;
+  const version = Math.max(savedVersion, VERSION);
+  // 這個欄位是後來才加的，沒有不算損壞。
+  const { ids: kept, intact: openedIntact } = data.opened === undefined ? { ids: undefined, intact: true } : readIds(data.opened);
+  const opened = savedVersion < 2 && cleared.includes(OPENED_IN_V1.after) ? [...(kept ?? []), OPENED_IN_V1.level] : kept;
   const { mastery, intact: masteryIntact } = readMastery(data.mastery);
   const xp = Number.isSafeInteger(data.xp) && (data.xp as number) >= 0 ? (data.xp as number) : undefined;
   // 這個欄位是後來才加的，沒有不算損壞。
   const xpIntact = data.xp === undefined || xp !== undefined;
-  const intact = Array.isArray(data.cleared) && cleared.length === list.length && masteryIntact && xpIntact;
-  return { saved: { ...data, version, cleared, mastery, xp }, problem: intact ? null : 'corrupt' };
+  const intact = clearedIntact && openedIntact && masteryIntact && xpIntact;
+  return { saved: { ...data, version, cleared, opened, mastery, xp }, problem: intact ? null : 'corrupt' };
+}
+
+function readIds(value: unknown): { ids: string[]; intact: boolean } {
+  if (!Array.isArray(value)) return { ids: [], intact: false };
+  const ids = value.filter((id): id is string => typeof id === 'string');
+  return { ids, intact: ids.length === value.length };
 }
 
 /** 逐筆讀取，損壞的只捨棄那一筆。這個欄位是後來才加的，沒有不算損壞。 */

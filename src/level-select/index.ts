@@ -7,10 +7,10 @@ import { localDate, reviewOrder } from '../progress/mastery';
 import { earnXp, playerLevel, powerUpsAt } from '../progress/player-level';
 import type { ProgressProblem, ProgressStore } from '../progress/store';
 import { masteryOf, trackMastery } from '../progress/tracker';
-import { levelStatus, nextLevelId } from '../progress/unlock';
+import { levelStatus, nextLevelId, stagesLeft } from '../progress/unlock';
 import { bindDifficultyPicker } from '../ui/difficulty-picker';
 import { onClick, type ModeContext, type StartMode } from '../ui/mode';
-import { briefingView, levelSelectView } from './view';
+import { briefingView, endingNote, levelSelectView } from './view';
 
 const WAVES = 3;
 
@@ -68,11 +68,13 @@ export const startLevelSelect: StartMode = (root, context) => {
   const suggested = nextLevelId(SCENES, progress.cleared) ?? STAGES.at(-1)!.id;
   root.innerHTML = levelSelectView({
     scenes: SCENES,
-    statusOf: (id) => levelStatus(SCENES, progress.cleared, id),
+    statusOf: (id) => levelStatus(SCENES, progress.cleared, id, progress.opened),
     suggested,
     playerLevel: playerLevel(progress.xp),
     notice: progress.problem && PROBLEM_TEXT[progress.problem],
   });
+  // 放不下時頁面可以捲動，先捲到 Enter 會開始的關卡。
+  root.querySelector('.suggested')?.scrollIntoView({ block: 'nearest' });
   bindDifficultyPicker(root, difficulty);
   onClick(root, '#home', exit);
   onClick(root, '#collection', () => context.open(startCollection(() => context.open(startLevelSelect))));
@@ -133,9 +135,11 @@ function begin(context: ModeContext, id: string): void {
     earnXp: (played) => earnXp(progress, played),
     timeScale: stage.scene.timeScale,
     onWon() {
-      const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
+      const unlocks = next && levelStatus(SCENES, progress.cleared, next.id, progress.opened) === 'locked';
       progress.markCleared(id);
+      const left = stagesLeft(SCENES, progress.cleared);
       const notes = unlocks ? [`解鎖了${next.title}`] : [];
+      if (!next || left === 0) notes.push(endingNote(left));
       return progress.problem === 'unavailable' ? [...notes, PROBLEM_TEXT.unavailable] : notes;
     },
     next: next ? () => play(context, next.id) : null,

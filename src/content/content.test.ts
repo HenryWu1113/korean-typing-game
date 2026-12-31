@@ -46,13 +46,13 @@ describe.each(BOSSES)('Boss 戰 $id', ({ turns, retry, closing }) => {
       expect(meaning.trim()).not.toBe('');
     }
   });
+});
 
-  it('同一個 id 或同一句韓文，都是同一個詞條', () => {
-    const all = [...ENTRIES, ...turns.map((t) => t.reply)];
-    const unique = new Set(all).size;
-    expect(new Set(all.map((e) => e.id)).size).toBe(unique);
-    expect(new Set(all.map((e) => e.korean)).size).toBe(unique);
-  });
+it('關卡與所有 Boss 戰中，同一個 id 或同一句韓文都是同一個詞條', () => {
+  const all = [...ENTRIES, ...BOSSES.flatMap((boss) => boss.turns.map((t) => t.reply))];
+  const unique = new Set(all).size;
+  expect(new Set(all.map((e) => e.id)).size).toBe(unique);
+  expect(new Set(all.map((e) => e.korean)).size).toBe(unique);
 });
 
 it('Boss 戰與關卡的 id 沒有重複', () => {
@@ -86,6 +86,13 @@ describe('校門口小吃攤（新手場景）', () => {
       expect(entry).toMatchObject({ kind: '單字', checked: '辭典' });
       expect(entry.korean.length).toBeLessThanOrEqual(3);
     }
+  });
+
+  it('Boss 戰的 id 不可更改，只用 3–5 句初學者打得出來的極短句', () => {
+    const { boss } = SCENES[0]!;
+    expect(boss!.id).toBe('snack-stall-boss');
+    expect([3, 4, 5]).toContain(boss!.turns.length);
+    for (const { reply } of boss!.turns) expect(startTyping(reply.korean).steps.length).toBeLessThanOrEqual(15);
   });
 
   it('每關開始前都有重點說明', () => {
@@ -139,6 +146,34 @@ describe('便利商店', () => {
     expect(sentences.map((s) => s.length > 0)).toEqual([false, false, true, true]);
     expect(new Set(sentences.flat().map((s) => s.register))).toEqual(new Set(['半語', '해요體']));
   });
+});
+
+describe('咖啡廳', () => {
+  const { levels, boss } = SCENES.find((scene) => scene.id === 'cafe')!;
+  const sentences = levels.map((level) => level.entries.filter((e) => e.kind === '句子'));
+
+  it('是最後一個場景；關卡與 Boss 戰的 id 不可更改，否則玩家會失去進度', () => {
+    expect(SCENES.at(-1)!.id).toBe('cafe');
+    expect(levels.map((l) => l.id)).toEqual([1, 2, 3, 4].map((n) => `cafe-${n}`));
+    expect(boss!.id).toBe('cafe-boss');
+    expect([6, 7, 8]).toContain(boss!.turns.length);
+  });
+
+  it('每關約 9 個新詞條，共 28 個單字、9 句句子，半語與해요體都有', () => {
+    for (const level of levels) expect([8, 9, 10]).toContain(level.entries.length);
+    expect(levels.flatMap((l) => l.entries).filter((e) => e.kind === '單字')).toHaveLength(28);
+    expect(sentences.flat()).toHaveLength(9);
+    expect(new Set(sentences.flat().map((s) => s.register))).toEqual(new Set(['半語', '해요體']));
+  });
+});
+
+it('整個遊戲共 80 個單字；句子含 Boss 戰回應約 25 到 30 句，重複用到的只算一次', () => {
+  const replies = BOSSES.flatMap((boss) => boss.turns.map((turn) => turn.reply));
+  const all = [...new Set([...ENTRIES, ...replies])];
+  expect(all.filter((e) => e.kind === '單字')).toHaveLength(80);
+  const sentences = all.filter((e) => e.kind === '句子').length;
+  expect(sentences).toBeGreaterThanOrEqual(25);
+  expect(sentences).toBeLessThanOrEqual(30);
 });
 
 it('複習的來源是之前關卡的詞條', () => {

@@ -1,11 +1,11 @@
 import {
-  CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, PointLight, SphereGeometry, TorusGeometry, type BufferGeometry, type Material, type Object3D,
+  CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, PointLight, SphereGeometry, TorusGeometry, type Material, type Object3D,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createActor } from '../actor';
 import type { Models } from '../models';
-import { box, matte } from '../parts';
+import { box, matte, put } from '../parts';
 import { paint, sign } from '../signs';
 import type { BuildPlace } from './place';
 
@@ -32,12 +32,6 @@ export const buildSnackStall: BuildPlace = (models) => ({
     rain: false,
   },
 });
-
-function put(geometry: BufferGeometry, material: Material | Material[], at: [number, number, number]): Mesh {
-  const mesh = new Mesh(geometry, material);
-  mesh.position.set(...at);
-  return mesh;
-}
 
 /** 老闆：紅圍裙加紅邊的黃頭巾。掛在骨架上，跟著動作一起動。 */
 function dressCook(body: Object3D): void {

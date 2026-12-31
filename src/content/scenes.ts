@@ -1,11 +1,12 @@
 /** 地圖上的場景，依遊玩順序排列。新增場景時加進 SCENES，並在 src/scene/places 登記布景；選關、解鎖與複習都由這份清單決定。 */
 import type { BossLine, BossTurn } from '../boss/battle';
+import { CAFE_SCENE } from './cafe';
 import { CONVENIENCE_STORE_SCENE } from './convenience-store';
 import type { ContentEntry } from './entry';
 import { SNACK_STALL_SCENE } from './snack-stall';
 
 /** 場景的 id，也用來挑選 3D 布景。 */
-export type SceneId = 'snack-stall' | 'convenience-store';
+export type SceneId = 'snack-stall' | 'convenience-store' | 'cafe';
 
 export interface LevelContent {
   /** 用於存檔，發布後不可更改。 */
@@ -41,7 +42,7 @@ export interface SceneContent {
   boss?: BossContent;
 }
 
-export const SCENES: readonly SceneContent[] = [SNACK_STALL_SCENE, CONVENIENCE_STORE_SCENE];
+export const SCENES: readonly SceneContent[] = [SNACK_STALL_SCENE, CONVENIENCE_STORE_SCENE, CAFE_SCENE];
 
 /** 在這一關之前出現過的所有詞條，供複習使用。 */
 export function earlierEntries(levelId: string): ContentEntry[] {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_MASTERY, type Mastery } from './mastery';
-import { levelStatus, nextLevelId } from './unlock';
+import { levelStatus, nextLevelId, stagesLeft } from './unlock';
 import { openProgress, type ProgressStorage } from './store';
+import { SCENES } from '../content/scenes';
 
 const KEY = 'korean-typing-game.progress';
 
@@ -23,7 +24,7 @@ describe('存檔', () => {
   it('存檔帶有版本', () => {
     const storage = memory();
     openProgress(() => storage).markCleared('a-1');
-    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ version: 1, cleared: ['a-1'] });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ version: 2, cleared: ['a-1'] });
   });
 
   it('保留不認得的欄位與較新的版本，不弄丟其他資料', () => {
@@ -159,6 +160,40 @@ describe('經驗值存檔', () => {
   });
 });
 
+describe('新手場景加上 Boss 戰之前的存檔', () => {
+  const STALL = [1, 2, 3, 4].map((n) => `snack-stall-${n}`);
+  const store1 = (storage: ProgressStorage) => {
+    const { cleared, opened } = openProgress(() => storage);
+    return levelStatus(SCENES, cleared, 'convenience-store-1', opened);
+  };
+
+  it('已過新手第 4 關的舊存檔，便利商店第 1 關維持開放，之後再存檔、重開也一樣', () => {
+    const storage = memory(JSON.stringify({ version: 1, cleared: STALL }));
+    expect(store1(storage)).toBe('open');
+    openProgress(() => storage).addXp(5);
+    expect(store1(storage)).toBe('open');
+  });
+
+  it('新玩家要打完新手 Boss 戰，便利商店才會開放', () => {
+    const storage = memory();
+    for (const id of STALL) openProgress(() => storage).markCleared(id);
+    expect(store1(storage)).toBe('locked');
+    openProgress(() => storage).markCleared('snack-stall-boss');
+    expect(store1(storage)).toBe('open');
+  });
+
+  it('還沒過新手第 4 關的舊存檔，照新規則解鎖', () => {
+    const storage = memory(JSON.stringify({ version: 1, cleared: STALL.slice(0, 3) }));
+    openProgress(() => storage).markCleared('snack-stall-4');
+    expect(store1(storage)).toBe('locked');
+  });
+
+  it('開放紀錄損壞時告知，但不弄丟過關進度', () => {
+    const progress = openProgress(() => memory(JSON.stringify({ version: 2, cleared: STALL, opened: 5 })));
+    expect(progress).toMatchObject({ cleared: STALL, opened: [], problem: 'corrupt' });
+  });
+});
+
 describe('解鎖', () => {
   const scenes = [{ levels: [{ id: 'a-1' }, { id: 'a-2' }] }, { levels: [{ id: 'b-1' }] }];
   const statuses = (...cleared: string[]) => ['a-1', 'a-2', 'b-1'].map((id) => levelStatus(scenes, cleared, id));
@@ -188,6 +223,12 @@ describe('解鎖', () => {
     expect(nextLevelId(scenes, [])).toBe('a-1');
     expect(nextLevelId(scenes, ['a-1'])).toBe('a-2');
     expect(nextLevelId(scenes, ['a-1', 'a-2', 'b-1'])).toBeNull();
+  });
+
+  it('數得出還有幾個沒過關，跳過的也算，不認得的紀錄不影響', () => {
+    expect(stagesLeft(scenes, [])).toBe(3);
+    expect(stagesLeft(scenes, ['a-2', 'b-1', '已移除的關卡'])).toBe(1);
+    expect(stagesLeft(scenes, ['a-1', 'a-2', 'b-1'])).toBe(0);
   });
 
   it('前面加了新場景時，原本開放的關卡維持開放，並建議接著玩原本的進度', () => {

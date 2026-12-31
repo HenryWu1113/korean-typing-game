@@ -1,4 +1,5 @@
 import type { SceneId } from '../../content/scenes';
+import { buildCafe } from './cafe';
 import { buildConvenienceStore } from './convenience-store';
 import type { BuildPlace } from './place';
 import { buildSnackStall } from './snack-stall';
@@ -7,4 +8,5 @@ import { buildSnackStall } from './snack-stall';
 export const PLACES: Record<SceneId, BuildPlace> = {
   'snack-stall': buildSnackStall,
   'convenience-store': buildConvenienceStore,
+  cafe: buildCafe,
 };

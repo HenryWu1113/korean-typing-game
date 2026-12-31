@@ -38,6 +38,12 @@ export const levelSelectView = ({ scenes, statusOf, suggested, playerLevel, noti
     <p class="tip">按 Enter 玩黃色框的關卡，或用滑鼠選</p>
   </section>`;
 
+/** 打完最後一場 Boss 戰，或補完最後一個沒過的關卡時，在結果畫面說明。 */
+export const endingNote = (left: number) =>
+  left === 0
+    ? '<b class="finale">🎉 第一版全部完成！</b>從小吃攤的一句「您好」，到在咖啡廳聊到打烊，三個場景你都走完了。'
+    : `<b class="finale">🎉 打完最後一場 Boss 戰了！</b>前面還有 ${left} 個沒過關，補完就完成第一版全部內容。`;
+
 /** 關卡開始前說明這一關要學什麼。 */
 export const briefingView = (title: string, focus: string) => `
   <section class="sign panel briefing">
@@ -57,7 +63,7 @@ function levelCard({ id, name, entries }: LevelContent, number: number, status: 
 }
 
 const bossCard = ({ id, opponent, turns }: BossContent, status: LevelStatus, suggested: boolean): string =>
-  card(id, status, suggested, { label: 'Boss 戰', name: `和${opponent}對話`, content: `在時限內回應 ${turns.length} 句話` }, 'boss-stage');
+  card(id, status, suggested, { label: 'Boss 戰', name: `和${opponent}對話`, content: `限時回應 ${turns.length} 句` }, 'boss-stage');
 
 function card(
   id: string,
