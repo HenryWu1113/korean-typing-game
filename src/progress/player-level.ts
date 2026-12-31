@@ -25,12 +25,12 @@ export interface XpGain {
   unlocked: PowerUp[];
 }
 
-/** 一關約 100 到 115 鍵，因此過關約得 150 到 165，失敗則看打了多少。 */
+/** 一關約 70 到 150 鍵，因此過關約得 120 到 200，失敗則看打了多少。 */
 const PLAYED_XP = 20;
 const WON_XP = 30;
 
 /** 從等級 1 起，每升一級所需的經驗值；之後每級都和 LATER 一樣。 */
-const NEEDED = [250, 400, 650];
+const NEEDED = [220, 430, 650];
 const LATER = 800;
 
 const UNLOCKS: readonly { level: number; kind: PowerUp }[] = [

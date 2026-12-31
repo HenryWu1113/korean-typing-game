@@ -17,9 +17,9 @@ function memory(initial: string | null = null) {
 
 describe('玩家等級', () => {
   it('從等級 1 開始，剛好達到門檻就升級，並說明還差多少', () => {
-    expect(playerLevel(0)).toEqual({ level: 1, earned: 0, needed: 250 });
-    expect(playerLevel(249)).toEqual({ level: 1, earned: 249, needed: 250 });
-    expect(playerLevel(250)).toEqual({ level: 2, earned: 0, needed: 400 });
+    expect(playerLevel(0)).toEqual({ level: 1, earned: 0, needed: 220 });
+    expect(playerLevel(219)).toEqual({ level: 1, earned: 219, needed: 220 });
+    expect(playerLevel(220)).toEqual({ level: 2, earned: 0, needed: 430 });
     expect(playerLevel(650)).toMatchObject({ level: 3, earned: 0 });
     expect(playerLevel(1300)).toMatchObject({ level: 4, earned: 0 });
   });
@@ -50,7 +50,7 @@ describe('獲得經驗值', () => {
     expect(earnXp(progress, { strokes: 115, won: true })).toMatchObject({ gained: 165, leveledUp: false, unlocked: [] });
     expect(earnXp(progress, { strokes: 115, won: true })).toEqual({
       gained: 165,
-      now: { level: 2, earned: 80, needed: 400 },
+      now: { level: 2, earned: 110, needed: 430 },
       leveledUp: true,
       unlocked: ['freeze'],
     });
