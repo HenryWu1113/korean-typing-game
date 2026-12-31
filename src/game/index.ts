@@ -9,7 +9,7 @@ const CLEARED_MS = 900;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
-export const startGame: StartMode = (root, exit) => {
+export const startGame: StartMode = (root, exit, stage) => {
   root.innerHTML = playShell();
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const field = part('.field');
@@ -29,6 +29,7 @@ export const startGame: StartMode = (root, exit) => {
       if (event.kind === 'hit' || event.kind === 'cleared') hint = { ...hint, ...NO_HINT };
       if (event.kind === 'cleared') celebrate(event.item, event.points);
       if (event.kind === 'landed') flashGround();
+      if (event.kind === 'cleared' || event.kind === 'landed') stage.react(event.kind);
     }
     if (events.length > 0) draw();
   }
@@ -113,10 +114,13 @@ export const startGame: StartMode = (root, exit) => {
     place();
   }
 
+  const alignScene = () => stage.alignGround(field.getBoundingClientRect().bottom);
   const onHidden = () => document.hidden && pause();
   document.addEventListener('visibilitychange', onHidden);
   window.addEventListener('blur', pause);
+  window.addEventListener('resize', alignScene);
   draw();
+  alignScene();
   previous = performance.now();
   frame = requestAnimationFrame(loop);
 
@@ -147,6 +151,8 @@ export const startGame: StartMode = (root, exit) => {
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('blur', pause);
+      window.removeEventListener('resize', alignScene);
+      stage.alignGround(null);
     },
   };
 };

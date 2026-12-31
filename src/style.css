@@ -156,5 +156,36 @@ dd { margin: 0; font-size: 1.4rem; font-weight: 700; }
 @keyframes hurt { from { background: rgb(255 107 87 / 0.35); } }
 .play .key { height: 42px; }
 .play .keyboard, .play .row { gap: 5px; }
-.overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(20 35 46 / 0.86); }
+.overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(20 35 46 / 0.86); }
 .overlay[hidden] { display: none; }
+
+/* 3D 街景在最底層，所有文字都疊在上面。 */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.8s; }
+#scene.ready { opacity: 1; }
+#app { position: relative; }
+#scene-status { position: fixed; left: 14px; bottom: 10px; color: var(--muted); font-size: 0.85rem; }
+.message { align-self: center; padding: 2px 16px; border-radius: 6px; background: rgb(12 23 31 / 0.82); }
+.message:empty { visibility: hidden; }
+.hud, #app > header { padding: 6px 12px; border-radius: 6px; background: rgb(12 23 31 / 0.72); color: var(--pale); }
+.field { border-bottom-width: 4px; }
+.word { box-shadow: 0 6px 18px rgb(5 12 18 / 0.55); }
+.cleared { padding: 2px 12px; border-radius: 6px; background: rgb(12 23 31 / 0.82); }
+
+/* 單字卡要和街上的招牌明顯不同：深色外框加橘紅色頂邊。 */
+.word { border: 3px solid var(--night); border-top: 7px solid var(--consonant); box-shadow: 0 0 0 2px var(--sign), 0 8px 20px rgb(5 12 18 / 0.6); }
+
+/* 首頁面板靠下，露出店面。 */
+#app.home { justify-content: flex-end; }
+#app.home .panel { align-self: center; padding: 16px 36px 14px; gap: 8px; }
+#app.home h1 { font-size: 1.6rem; }
+
+@media (min-width: 1200px) and (min-height: 860px) {
+  .word .target { font-size: 2.5rem; }
+  .word .meaning { font-size: 1.2rem; }
+  .word .composed { font-size: 2.5rem; }
+  .word .parts b { font-size: 1.25rem; }
+  .play .key { height: 50px; }
+}
+
+/* 練習時專心看組字，街景退到背後。 */
+body:has(#exit):not(:has(.play)) #scene.ready { opacity: 0.3; }

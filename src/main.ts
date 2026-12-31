@@ -1,20 +1,24 @@
 import './style.css';
 import { startGame } from './game';
 import { startPractice } from './practice';
+import { mountBackdrop } from './ui/backdrop';
 import { listenKeyboard } from './typing/keyboard';
 import { onClick, type Mode, type StartMode } from './ui/mode';
 
 const root = document.querySelector<HTMLElement>('#app')!;
+const stage = mountBackdrop(document.querySelector('#scene')!, document.querySelector('#scene-status')!);
 let mode: Mode | null = null;
 
 function open(start: StartMode): void {
   mode?.stop();
-  mode = start(root, home);
+  root.classList.remove('home');
+  mode = start(root, home, stage);
 }
 
 function home(): void {
   mode?.stop();
   mode = null;
+  root.classList.add('home');
   root.innerHTML = `
     <section class="sign panel">
       <h1>韓文打字遊戲</h1>
