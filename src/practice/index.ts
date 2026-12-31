@@ -6,7 +6,7 @@ import { finishedView, typingView } from './view';
 const COMPLETE_PAUSE_MS = 900;
 
 /** 組字練習：沒有時間壓力，一次打一個詞條。 */
-export const startPractice: StartMode = (root, exit) => {
+export const startPractice: StartMode = (root, { exit, sound }) => {
   let index = 0;
   let session = startTyping(PRACTICE_ENTRIES[0]!.korean);
   let last: PressResult | null = null;
@@ -68,6 +68,8 @@ export const startPractice: StartMode = (root, exit) => {
       last = outcome.result;
       lastCode = stroke.code;
       if (last.kind === 'miss') mistakes += 1;
+      sound.play(last.kind === 'complete' ? 'cleared' : last.kind);
+      if (last.kind === 'complete') sound.speak(PRACTICE_ENTRIES[index]!.korean);
       if (last.kind === 'complete') advanceTimer = window.setTimeout(() => open(index + 1), COMPLETE_PAUSE_MS);
       draw();
       return true;

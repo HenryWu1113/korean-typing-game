@@ -1,6 +1,8 @@
+import { CONVENIENCE_STORE } from '../content/convenience-store';
 import { onClick, type StartMode } from '../ui/mode';
+import { bindSoundToggles } from '../ui/sound-toggles';
+import { announceCombo, burst, thud } from './effects';
 import { createLevel, releaseLock, strike, tick, type FallingEntry, type Level, type Outcome } from './level';
-import { TRIAL_ENTRIES } from './trial-entries';
 import { hud, keys, message, pausedView, playShell, resultView, words, type PlayHint } from './view';
 
 /** 單一影格最多推進的秒數，避免卡頓後詞條瞬間落地。 */
@@ -9,7 +11,7 @@ const CLEARED_MS = 900;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
-export const startGame: StartMode = (root, exit, stage) => {
+export const startGame: StartMode = (root, { exit, stage, sound }) => {
   root.innerHTML = playShell();
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const field = part('.field');
@@ -23,15 +25,24 @@ export const startGame: StartMode = (root, exit, stage) => {
   let previous = 0;
 
   function apply({ level: next, events }: Outcome, code: string | null = null): void {
+    const ended = level.status === 'playing' && next.status !== 'playing';
     level = next;
     for (const event of events) {
       if (event.kind === 'miss') hint = { ...hint, miss: event, wrongCode: code };
-      if (event.kind === 'hit' || event.kind === 'cleared') hint = { ...hint, ...NO_HINT };
-      if (event.kind === 'cleared') celebrate(event.item, event.points);
-      if (event.kind === 'landed') flashGround();
+      if (event.kind === 'hit' || event.kind === 'cleared') {
+        hint = { ...hint, ...NO_HINT };
+        announceCombo(field, level.combo);
+      }
+      if (event.kind === 'cleared') {
+        celebrate(event.item, event.points);
+        sound.speak(event.item.entry.korean);
+      }
+      if (event.kind === 'landed') thud(field);
+      if (event.kind !== 'spawned') sound.play(event.kind, level.combo);
       if (event.kind === 'cleared' || event.kind === 'landed') stage.react(event.kind);
     }
     if (events.length > 0) draw();
+    if (ended) sound.play(level.status === 'won' ? 'won' : 'lost');
   }
 
   function draw(): void {
@@ -54,12 +65,13 @@ export const startGame: StartMode = (root, exit, stage) => {
   }
 
   /** 以卡片底部代表位置。鎖定後卡片變大也不會超出畫面。 */
-  function position(element: HTMLElement, item: FallingEntry): void {
+  function position(element: HTMLElement, item: FallingEntry): { left: number; top: number } {
     const { offsetWidth: width, offsetHeight: height } = element;
     const center = ((item.lane + 0.5) / level.config.lanes) * field.clientWidth;
     const left = Math.min(Math.max(center - width / 2, 4), field.clientWidth - width - 4);
     const top = Math.max(item.y * field.clientHeight - height, 0);
     element.style.transform = `translate(${left}px, ${top}px)`;
+    return { left, top };
   }
 
   function celebrate(item: FallingEntry, points: number): void {
@@ -67,19 +79,15 @@ export const startGame: StartMode = (root, exit, stage) => {
     element.className = 'cleared';
     element.innerHTML = `<b lang="ko">${item.entry.korean}</b> ${item.entry.meaning}<small>+${points}</small>`;
     field.append(element);
-    position(element, item);
+    const { left, top } = position(element, item);
+    burst(field, item.typing.steps.map((s) => s.symbol), left + element.offsetWidth / 2, top + element.offsetHeight / 2);
     setTimeout(() => element.remove(), CLEARED_MS);
-  }
-
-  function flashGround(): void {
-    field.classList.remove('hurt');
-    void field.offsetWidth; // 重新觸發動畫
-    field.classList.add('hurt');
   }
 
   function showOverlay(html: string): void {
     overlay.innerHTML = html;
     overlay.hidden = false;
+    bindSoundToggles(overlay, sound);
     onClick(overlay, '#resume', resume);
     onClick(overlay, '#restart', restart);
     onClick(overlay, '#exit', exit);
@@ -158,7 +166,7 @@ export const startGame: StartMode = (root, exit, stage) => {
 };
 
 function newLevel(): Level {
-  const entries = [...TRIAL_ENTRIES];
+  const entries = [...CONVENIENCE_STORE];
   for (let i = entries.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [entries[i], entries[j]] = [entries[j]!, entries[i]!];

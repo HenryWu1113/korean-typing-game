@@ -1,18 +1,21 @@
 import './style.css';
+import { createSound } from './audio';
 import { startGame } from './game';
 import { startPractice } from './practice';
 import { mountBackdrop } from './ui/backdrop';
 import { listenKeyboard } from './typing/keyboard';
+import { bindSoundToggles, soundToggles } from './ui/sound-toggles';
 import { onClick, type Mode, type StartMode } from './ui/mode';
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const stage = mountBackdrop(document.querySelector('#scene')!, document.querySelector('#scene-status')!);
+const sound = createSound(() => bindSoundToggles(root, sound));
 let mode: Mode | null = null;
 
 function open(start: StartMode): void {
   mode?.stop();
   root.classList.remove('home');
-  mode = start(root, home, stage);
+  mode = start(root, { exit: home, stage, sound });
 }
 
 function home(): void {
@@ -28,15 +31,22 @@ function home(): void {
         <button type="button" class="secondary" id="practice">先練習組字</button>
       </div>
       <p class="tip">按 Enter 開始玩</p>
+      ${soundToggles()}
+      <details class="tip">
+        <summary>內容與素材來源</summary>
+        <p>單字由本遊戲挑選，並以韓國國立國語院「韓國語基礎辭典」核對；少數日常口語未載於辭典。</p>
+        <p>3D 模型：Kenney（www.kenney.nl），CC0。</p>
+      </details>
     </section>`;
+  bindSoundToggles(root, sound);
   onClick(root, '#play', () => open(startGame));
   onClick(root, '#practice', () => open(startPractice));
 }
 
 listenKeyboard({
   onStroke(stroke) {
-    // 用 Tab 選了按鈕時，Enter 交給該按鈕處理。
-    if (stroke.code === 'Enter' && document.activeElement instanceof HTMLButtonElement) return false;
+    // 用 Tab 選了按鈕等元件時，Enter 與空白鍵交給該元件處理。
+    if (/^Enter$|^Space$/.test(stroke.code) && document.activeElement !== document.body) return false;
     if (mode) return mode.onStroke(stroke);
     if (stroke.code !== 'Enter') return false;
     open(startGame);

@@ -1,5 +1,6 @@
 import { expectedSymbol, viewChars } from '../typing/session';
 import { keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
+import { soundToggles } from '../ui/sound-toggles';
 import { lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
 
 export interface PlayHint {
@@ -77,6 +78,7 @@ export const pausedView = () => `
       <button type="button" class="secondary" id="restart">重新開始</button>
       <button type="button" class="secondary" id="exit">回到首頁</button>
     </div>
+    ${soundToggles()}
     <p class="tip">按 Enter 繼續</p>
   </section>`;
 

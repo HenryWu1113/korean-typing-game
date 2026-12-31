@@ -1,5 +1,6 @@
 import type { Stroke } from '../hangul/layout';
 import type { Stage } from '../scene';
+import type { Sound } from '../audio';
 
 /** 一個佔滿畫面的模式。同一時間只有一個在執行，並獨占鍵盤。 */
 export interface Mode {
@@ -9,7 +10,13 @@ export interface Mode {
   stop(): void;
 }
 
-export type StartMode = (root: HTMLElement, exit: () => void, stage: Stage) => Mode;
+export interface ModeContext {
+  exit(): void;
+  stage: Stage;
+  sound: Sound;
+}
+
+export type StartMode = (root: HTMLElement, context: ModeContext) => Mode;
 
 export function onClick(root: HTMLElement, selector: string, action: () => void): void {
   root.querySelector(selector)?.addEventListener('click', action);

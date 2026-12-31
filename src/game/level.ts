@@ -11,18 +11,20 @@ export interface Entry {
 export interface LevelConfig {
   hearts: number;
   lanes: number;
-  /** 兩個詞條出現的間隔秒數。畫面清空時會立刻補上下一個。 */
-  spawnInterval: number;
+  /** 到下一個詞條出現的秒數 = spawnBase + 這個詞條的按鍵數 × spawnPerStroke。畫面清空時會立刻補上。 */
+  spawnBase: number;
+  spawnPerStroke: number;
   /** 落地所需秒數 = fallBase + 按鍵數 × fallPerStroke，長詞條落得較慢。 */
   fallBase: number;
   fallPerStroke: number;
 }
 
-/** 以每鍵約 1.5 秒的入門者能穩定過關為準；打得快時會提早補上下一個，不必空等。 */
+/** 以每鍵約 1.8 秒的入門者能穩定過關為準；間隔隨長度調整，換單字也不會改變難度。打得快時會提早補上下一個，不必空等。 */
 export const NORMAL: LevelConfig = {
   hearts: 5,
   lanes: 4,
-  spawnInterval: 9,
+  spawnBase: 0.5,
+  spawnPerStroke: 1.75,
   fallBase: 15,
   fallPerStroke: 1,
 };
@@ -189,12 +191,13 @@ function spawn(level: Level): Level {
   const used = new Set(level.falling.map((f) => firstSymbol(f.entry)));
   const index = Math.max(0, level.queue.findIndex((e) => !used.has(firstSymbol(e))));
   const entry = level.queue[index]!;
+  const typing = startTyping(entry.korean);
   const lane = pickLane(level);
   return {
     ...level,
     queue: level.queue.filter((_, i) => i !== index),
-    falling: [...level.falling, { id: level.nextId, entry, typing: startTyping(entry.korean), lane, y: 0 }],
-    untilSpawn: level.config.spawnInterval,
+    falling: [...level.falling, { id: level.nextId, entry, typing, lane, y: 0 }],
+    untilSpawn: level.config.spawnBase + level.config.spawnPerStroke * typing.steps.length,
     nextId: level.nextId + 1,
     lastLane: lane,
   };
