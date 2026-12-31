@@ -27,11 +27,13 @@ export function hasKoreanVoice(): Promise<boolean> {
   });
 }
 
+export const stopKorean = (): void => synth()?.cancel();
+
 export function speakKorean(text: string): void {
   const voice = koreanVoice();
   if (!voice) return;
   // 只唸最新完成的詞條，打得快時不會越積越多。
-  synth()!.cancel();
+  stopKorean();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;
   utterance.lang = voice.lang;

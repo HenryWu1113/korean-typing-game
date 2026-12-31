@@ -160,6 +160,70 @@ describe('經驗值存檔', () => {
   });
 });
 
+describe('兩個分頁同時開著', () => {
+  const WATER: Mastery = { ...NEW_MASTERY, stage: 2 };
+  const BREAD: Mastery = { ...NEW_MASTERY, trouble: 3 };
+
+  it('各自存檔時，過關、熟練度與經驗值都不互相覆蓋', () => {
+    const storage = memory();
+    const [a, b] = [openProgress(() => storage), openProgress(() => storage)];
+    a.markCleared('a-1');
+    a.setMastery('water', WATER);
+    a.addXp(100);
+    b.markCleared('a-2');
+    b.setMastery('bread', BREAD);
+    b.addXp(20);
+    const all = { cleared: ['a-1', 'a-2'], mastery: { water: WATER, bread: BREAD }, xp: 120 };
+    expect(openProgress(() => storage)).toMatchObject(all);
+    expect(b).toMatchObject(all);
+  });
+
+  it('兩邊過了同一關只記一次；同一詞條以後存的為準', () => {
+    const storage = memory();
+    const [a, b] = [openProgress(() => storage), openProgress(() => storage)];
+    for (const tab of [a, b]) tab.markCleared('a-1');
+    a.setMastery('water', WATER);
+    b.setMastery('water', BREAD);
+    expect(openProgress(() => storage)).toMatchObject({ cleared: ['a-1'], mastery: { water: BREAD } });
+  });
+
+  it('玩到一半才讀不到或內容損壞時，以記憶體中的進度為準', () => {
+    const storage = memory();
+    let blocked = false;
+    const progress = openProgress(() => {
+      if (blocked) throw new Error('SecurityError');
+      return storage;
+    });
+    progress.addXp(100);
+    blocked = true;
+    progress.addXp(20);
+    expect(progress).toMatchObject({ xp: 120, problem: 'unavailable' });
+    blocked = false;
+    storage.data.set(KEY, '{壞掉');
+    progress.markCleared('a-1');
+    expect(openProgress(() => storage)).toMatchObject({ xp: 120, cleared: ['a-1'], problem: null });
+  });
+
+  it('之前沒存成功的變更，之後能存時一併補上，也不蓋掉另一個分頁', () => {
+    const storage = memory();
+    let full = true;
+    const progress = openProgress(() => ({
+      getItem: storage.getItem,
+      setItem: (key, value) => {
+        if (full) throw new Error('QuotaExceededError');
+        storage.setItem(key, value);
+      },
+    }));
+    progress.markCleared('a-1');
+    progress.addXp(20);
+    expect(progress).toMatchObject({ cleared: ['a-1'], xp: 20 });
+    openProgress(() => storage).addXp(100);
+    full = false;
+    progress.addXp(5);
+    expect(openProgress(() => storage)).toMatchObject({ cleared: ['a-1'], xp: 125 });
+  });
+});
+
 describe('新手場景加上 Boss 戰之前的存檔', () => {
   const STALL = [1, 2, 3, 4].map((n) => `snack-stall-${n}`);
   const store1 = (storage: ProgressStorage) => {

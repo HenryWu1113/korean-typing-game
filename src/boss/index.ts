@@ -150,6 +150,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
   function pause(): void {
     if (paused || isOver(battle)) return;
     paused = true;
+    sound.stopSpeaking();
     // 避免焦點留在暫停按鈕上，讓 Enter 能直接繼續。
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     showOverlay(pausedView(run.name));
@@ -161,6 +162,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
   }
 
   function restart(): void {
+    sound.stopSpeaking();
     cancelEndings();
     battle = createBattle(boss.turns, config);
     hint = { ...hint, ...NO_HINT };

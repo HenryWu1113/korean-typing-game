@@ -75,6 +75,9 @@ export const REVEAL_SECONDS = 5;
 /** 提早補上時，與上一個詞條至少相隔的秒數，避免同時冒出來。 */
 const MIN_SPAWN_GAP = 1.5;
 
+/** 剛靠自動終聲打完詞條後，這麼多秒內補打的終聲不會鎖定別的詞條。 */
+const ECHO_GUARD_SECONDS = 0.6;
+
 export interface FallingEntry {
   id: number;
   entry: Entry;
@@ -132,6 +135,8 @@ export interface Level {
   readonly frozen: number;
   /** 剛自動填入、玩家可能習慣性地再打一次的終聲字母。 */
   readonly echo: readonly string[];
+  /** 還有幾秒會優先把 echo 當作補打，而不是下一個詞條的開頭。 */
+  readonly echoGuard: number;
   readonly untilSpawn: number;
   readonly sinceSpawn: number;
   readonly nextId: number;
@@ -191,6 +196,7 @@ export function createLevel(
     landed: [],
     frozen: 0,
     echo: [],
+    echoGuard: 0,
     untilSpawn: 0,
     sinceSpawn: 0,
     nextId: 1,
@@ -241,6 +247,7 @@ export function tick(level: Level, seconds: number): Outcome {
     hearts: Math.max(0, level.hearts - (landed.length - blocked)),
     powerUps: { ...level.powerUps, shield: level.powerUps.shield - blocked },
     frozen: Math.max(0, level.frozen - seconds),
+    echoGuard: Math.max(0, level.echoGuard - seconds),
     untilSpawn: level.untilSpawn - moving,
     sinceSpawn: level.sinceSpawn + moving,
   };
@@ -266,8 +273,11 @@ export function strike(level: Level, stroke: Stroke): Outcome {
   const pressed = symbolFor(stroke);
   if (level.status !== 'playing' || pressed === null) return { level, events: [] };
 
+  const locked = lockedEntry(level);
+  if (!locked && level.echoGuard > 0 && pressed === level.echo[0]) return swallowEcho(level);
+
   const target =
-    lockedEntry(level) ?? lowest(level.falling.filter((f) => expectedSymbol(f.typing) === pressed));
+    locked ?? lowest(level.falling.filter((f) => expectedSymbol(f.typing) === pressed));
   if (!target && pressed === level.echo[0]) return swallowEcho(level);
   if (!target) return miss(level, { kind: 'miss', pressed, expected: null, restarted: false, item: null });
 
@@ -277,6 +287,7 @@ export function strike(level: Level, stroke: Stroke): Outcome {
   const session = result.kind === 'hit' && level.powerUps.autoFinal > 0 ? fillFinal(typed) : typed;
   const item = { ...target, typing: session, idle: result.kind === 'miss' ? target.idle : 0 };
   const falling = level.falling.map((f) => (f.id === item.id ? item : f));
+  const filled = session.steps.slice(typed.done, session.done).map((step) => step.symbol);
   if (result.kind === 'miss') return miss({ ...level, falling }, { ...result, item });
 
   const combo = level.combo + 1;
@@ -286,7 +297,7 @@ export function strike(level: Level, stroke: Stroke): Outcome {
     bestCombo: Math.max(level.bestCombo, combo),
     lockedId: item.id,
     falling,
-    echo: nextEcho(level.echo, pressed, session.steps.slice(typed.done, session.done).map((step) => step.symbol)),
+    echo: nextEcho(level.echo, pressed, filled),
   };
   if (session.done < session.steps.length) return freeze(hit, item, [{ kind: 'hit', item }]);
 
@@ -301,6 +312,7 @@ export function strike(level: Level, stroke: Stroke): Outcome {
   const next = settle({
     ...hit,
     lockedId: null,
+    echoGuard: filled.length > 0 ? ECHO_GUARD_SECONDS : 0,
     falling: others.filter((f) => !blasted.includes(f)),
     cleared: hit.cleared + 1,
     blasted: hit.blasted + blasted.length,

@@ -37,13 +37,22 @@ interface Saved {
   [field: string]: unknown;
 }
 
+type Change = (base: Saved) => Saved;
+
 export function openProgress(storage: () => ProgressStorage = () => localStorage): ProgressStore {
   let { saved, problem } = read(storage);
 
-  function save(changes: Partial<Saved>): void {
-    saved = { ...saved, ...changes };
+  /** 還沒成功存進去的變更。 */
+  let unsaved: Change[] = [];
+
+  /** 先讀取最新內容再套用變更，同時開著的其他分頁所存的進度才不會被蓋掉；讀不到時以記憶體中的為準。 */
+  function save(change: Change): void {
+    unsaved.push(change);
+    const latest = read(storage);
+    saved = latest.problem === null ? unsaved.reduce((base, apply) => apply(base), latest.saved) : change(saved);
     try {
       storage().setItem(STORAGE_KEY, JSON.stringify(saved));
+      unsaved = [];
     } catch {
       problem = 'unavailable';
     }
@@ -66,13 +75,13 @@ export function openProgress(storage: () => ProgressStorage = () => localStorage
       return problem;
     },
     markCleared(levelId) {
-      if (!saved.cleared.includes(levelId)) save({ cleared: [...saved.cleared, levelId] });
+      save((base) => (base.cleared.includes(levelId) ? base : { ...base, cleared: [...base.cleared, levelId] }));
     },
     setMastery(entryId, mastery) {
-      save({ mastery: { ...saved.mastery, [entryId]: mastery } });
+      save((base) => ({ ...base, mastery: { ...base.mastery, [entryId]: mastery } }));
     },
     addXp(amount) {
-      save({ xp: (saved.xp ?? 0) + amount });
+      save((base) => ({ ...base, xp: (base.xp ?? 0) + amount }));
     },
   };
 }

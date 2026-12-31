@@ -2,6 +2,7 @@ import { onClick, type StartMode } from '../ui/mode';
 import { bindSoundToggles } from '../ui/sound-toggles';
 import { configFor, DIFFICULTIES } from './difficulty';
 import { announce, announceCombo, burst, chainBeam, shieldFlash, thud, type Point } from './effects';
+import { hintAfter, NO_HINT } from './hint';
 import {
   choosePowerUp,
   createLevel,
@@ -27,8 +28,6 @@ const STAGE_NOTE_MS = 2200;
 const STAGE_NOTE_GAP = 0.2;
 /** 玩家可能還在打字，選擇畫面出現後隔這麼久才接受選擇。 */
 const CHOICE_GUARD_MS = 1000;
-
-const NO_HINT = { miss: null, wrongCode: null };
 
 /** 要玩的關卡，以及它與選關畫面、進度之間的關係。 */
 export interface LevelRun {
@@ -78,20 +77,18 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   let frame = 0;
   let previous = 0;
 
-  function apply({ level: next, events }: Outcome, code: string | null = null): void {
+  function apply(outcome: Outcome, code: string | null = null): void {
+    const { level: next, events } = outcome;
     const ended = level.status !== next.status;
     level = next;
+    hint = hintAfter(hint, outcome, code);
     if (ended && level.status === 'won') wonNotes = run.onWon();
     if (ended && level.status !== 'choosing') xp = run.earnXp({ strokes: level.strokes, won: level.status === 'won' });
     let blastFrom: Point = { x: 0, y: 0 };
     for (const event of events) {
       const change = run.mastery.record(event);
       if (change && event.item) showStageChange(event.item, change);
-      if (event.kind === 'miss') hint = { ...hint, miss: event, wrongCode: code };
-      if (event.kind === 'hit' || event.kind === 'cleared') {
-        hint = { ...hint, ...NO_HINT };
-        announceCombo(field, level.combo);
-      }
+      if (event.kind === 'hit' || event.kind === 'cleared') announceCombo(field, level.combo);
       if (event.kind === 'cleared') {
         blastFrom = celebrate(event.item, clearedNote(event));
         sound.speak(event.item.entry.korean);
@@ -212,6 +209,7 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   function pause(): void {
     if (paused || level.status !== 'playing') return;
     paused = true;
+    sound.stopSpeaking();
     // 避免焦點留在暫停按鈕上，讓 Enter 能直接繼續。
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     showOverlay(pausedView(run.name));
@@ -223,6 +221,7 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   }
 
   function restart(): void {
+    sound.stopSpeaking();
     level = newLevel();
     hint = { ...hint, ...NO_HINT };
     resume();

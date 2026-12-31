@@ -1,11 +1,13 @@
 import { playEffect, type EffectName } from './effects';
-import { hasKoreanVoice, speakKorean } from './speech';
+import { hasKoreanVoice, speakKorean, stopKorean } from './speech';
 
 export type SoundChannel = 'voice' | 'effects';
 
 export interface Sound {
   play(name: EffectName, combo?: number): void;
   speak(korean: string): void;
+  /** 停止正在唸的語音。 */
+  stopSpeaking(): void;
   isOn(channel: SoundChannel): boolean;
   toggle(channel: SoundChannel): void;
   /** 裝置有沒有韓文語音；null 代表還在確認。 */
@@ -24,10 +26,11 @@ export function createSound(onChange: () => void): Sound {
   return {
     play: (name, combo) => void (on.effects && playEffect(name, combo)),
     speak: (korean) => void (on.voice && speakKorean(korean)),
+    stopSpeaking: stopKorean,
     isOn: (channel) => on[channel],
     toggle(channel) {
       on[channel] = !on[channel];
-      if (channel === 'voice' && !on.voice) window.speechSynthesis?.cancel();
+      if (channel === 'voice' && !on.voice) stopKorean();
       save(on);
     },
     get voiceAvailable() {

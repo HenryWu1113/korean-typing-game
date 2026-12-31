@@ -305,6 +305,25 @@ describe('自動終聲', () => {
     expect(press(auto('김밥'), 'ㄱㅣㅂㅁ').kinds.at(-1)).toBe('miss');
   });
 
+  it('剛打完詞條時補打的終聲，不會鎖定剛好以它開頭的詞條', () => {
+    const typed = press(auto('물', '라면'), 'ㅁㅜㄹ');
+    expect(typed).toMatchObject({ kinds: ['hit', 'cleared'], level: { lockedId: null, mistakes: 0, combo: 2 } });
+    expect(press(typed.level, 'ㄹ').kinds).toEqual(['hit']);
+    expect(press(auto('값', '버스'), 'ㄱㅏㅂㅅ').kinds).toEqual(['hit', 'cleared']);
+  });
+
+  it('只在剛打完的約 0.6 秒內吞掉，之後照常鎖定；冰凍中也照樣計時', () => {
+    const done = press(auto('물', '라면'), 'ㅁㅜ').level;
+    expect(press(tick(done, 0.5).level, 'ㄹ').kinds).toEqual([]);
+    expect(press(tick(done, 0.7).level, 'ㄹ').kinds).toEqual(['hit']);
+    expect(press(tick({ ...done, frozen: 5 }, 0.7).level, 'ㄹ').kinds).toEqual(['hit']);
+  });
+
+  it('剛打完時按其他字母，馬上就能鎖定下一個詞條', () => {
+    expect(press(auto('물', '빵'), 'ㅁㅜㅃ').kinds.at(-1)).toBe('hit');
+    expect(press(auto('나무', '라면'), 'ㄴㅏㅁㅜㄹ').kinds.at(-1)).toBe('hit');
+  });
+
   it('地獄打錯從頭重打時，終聲會再次填入', () => {
     const l = auto('김밥');
     const hell: Level = { ...l, config: { ...l.config, restartOnMiss: true } };

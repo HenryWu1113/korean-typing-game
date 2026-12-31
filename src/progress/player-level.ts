@@ -58,9 +58,10 @@ export const powerUpsAt = (level: number): PowerUp[] => [
 
 /** 一關結束時呼叫一次，當下就存檔。 */
 export function earnXp(progress: ProgressStore, played: Played): XpGain {
-  const before = playerLevel(progress.xp).level;
   const gained = xpFor(played);
   progress.addXp(gained);
+  // 存檔時會一併讀入其他分頁得到的經驗值，因此存完才往回推。
+  const before = playerLevel(progress.xp - gained).level;
   const now = playerLevel(progress.xp);
   return {
     gained,

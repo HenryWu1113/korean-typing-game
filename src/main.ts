@@ -17,15 +17,21 @@ const progress = openProgress();
 stage.show(suggestedScene(progress.cleared));
 let mode: Mode | null = null;
 
-function open(start: StartMode): void {
+/** 離開目前的模式；還沒唸完的語音不會帶到下一個畫面。 */
+function close(): void {
   mode?.stop();
+  mode = null;
+  sound.stopSpeaking();
+}
+
+function open(start: StartMode): void {
+  close();
   root.classList.remove('home');
   mode = start(root, { exit: home, open, stage, sound, difficulty, progress });
 }
 
 function home(): void {
-  mode?.stop();
-  mode = null;
+  close();
   root.classList.add('home');
   root.innerHTML = `
     <section class="sign panel">

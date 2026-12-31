@@ -57,6 +57,18 @@ describe('獲得經驗值', () => {
     expect(openProgress(storage).xp).toBe(330);
   });
 
+  it('另一個分頁得到的經驗值會加總，但升級與解鎖只算這一次的', () => {
+    const storage = memory();
+    const [progress, other] = [openProgress(storage), openProgress(storage)];
+    other.addXp(300);
+    expect(earnXp(progress, { strokes: 0, won: false })).toEqual({
+      gained: 20,
+      now: { level: 2, earned: 100, needed: 430 },
+      leveledUp: false,
+      unlocked: [],
+    });
+  });
+
   it('沒有新解鎖的升級也算升級', () => {
     const progress = openProgress(memory('{"version":1,"cleared":[],"xp":2099}'));
     expect(earnXp(progress, { strokes: 1, won: false })).toMatchObject({ leveledUp: true, unlocked: [] });
