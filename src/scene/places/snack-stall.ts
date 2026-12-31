@@ -17,7 +17,13 @@ const STALL = { x: -0.45, width: 3.9, counter: 0.52 };
 /** 雨停後的傍晚，校門口的小吃攤。背後是學校而不是樓房，天空比較開闊。 */
 export const buildSnackStall: BuildPlace = (models) => ({
   object: new Group().add(stall(models), school(), wall(), trees(), corner(models)),
-  actor: createActor(models, { at: [STALL.x + 0.02, 0.27, -0.42], scale: 1.5 }, dressCook),
+  actor: createActor(models, {
+    at: [STALL.x + 0.02, 0.27, -0.42],
+    scale: 1.45,
+    faceY: 0.98,
+    clearFrom: -0.14,
+    dress: dressCook,
+  }),
   atmosphere: {
     sky: [[0, '#1d2c57'], [0.45, '#54518c'], [0.66, '#c26f7c'], [0.8, '#ffab6b'], [1, '#ffc98a']],
     fog: 0x7a6484,

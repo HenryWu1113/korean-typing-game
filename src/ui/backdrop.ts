@@ -1,5 +1,5 @@
 import type { SceneId } from '../content/scenes';
-import type { Reaction, Stage } from '../scene';
+import type { Area, Reaction, Stage } from '../scene';
 
 /**
  * 遊戲與 3D 街景之間的連結。街景在背景載入，載入前或失敗時所有呼叫都不做事，
@@ -9,6 +9,7 @@ export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): S
   let stage: Stage | null = null;
   let groundY: number | null = null;
   let scene: SceneId | null = null;
+  let close: Area | null = null;
 
   status.textContent = '街景載入中…';
   import('../scene')
@@ -17,6 +18,7 @@ export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): S
       stage = ready;
       if (scene) stage.show(scene);
       stage.alignGround(groundY);
+      stage.closeUp(close);
       canvas.classList.add('ready');
       status.remove();
     })
@@ -34,6 +36,10 @@ export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): S
     alignGround(y) {
       groundY = y;
       stage?.alignGround(y);
+    },
+    closeUp(area) {
+      close = area;
+      stage?.closeUp(area);
     },
   };
 }

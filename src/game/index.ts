@@ -38,6 +38,9 @@ export interface LevelRun {
   leave(): void;
 }
 
+/** Boss 戰與關卡共用的部分。 */
+export type StageRun = Omit<LevelRun, 'planWaves'>;
+
 export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
   const { name: difficultyName } = DIFFICULTIES[difficulty.current];
   const config = configFor(difficulty.current, run.timeScale);

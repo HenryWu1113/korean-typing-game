@@ -40,7 +40,7 @@ function home(): void {
       <details class="tip">
         <summary>內容與素材來源</summary>
         <p>單字由本遊戲挑選，並以韓國國立國語院「韓國語基礎辭典」核對；少數日常口語未載於辭典。</p>
-        <p>句子由本遊戲自行編寫，尚未經韓語母語者確認。</p>
+        <p>句子與 Boss 戰的對話由本遊戲自行編寫，尚未經韓語母語者確認。</p>
         <p>3D 模型：Kenney（www.kenney.nl），CC0。</p>
       </details>
     </section>`;

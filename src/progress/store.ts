@@ -9,7 +9,7 @@ export type ProgressStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export type ProgressProblem = 'corrupt' | 'unavailable';
 
 export interface ProgressStore {
-  /** 已過關的關卡 id。 */
+  /** 已過關的關卡與 Boss 戰 id。 */
   readonly cleared: readonly string[];
   readonly problem: ProgressProblem | null;
   markCleared(levelId: string): void;

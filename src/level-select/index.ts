@@ -1,5 +1,6 @@
-import { reviewEntries, SCENES, type SceneId } from '../content/scenes';
-import { startLevel } from '../game';
+import { startBoss } from '../boss';
+import { reviewEntries, SCENES, type BossContent, type LevelContent, type SceneContent, type SceneId } from '../content/scenes';
+import { startLevel, type StageRun } from '../game';
 import { planLevel } from '../game/plan';
 import { shuffle } from '../game/random';
 import type { ProgressProblem } from '../progress/store';
@@ -15,16 +16,51 @@ const PROBLEM_TEXT: Record<ProgressProblem, string> = {
   unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄會消失。遊戲照常進行。',
 };
 
-/** 依遊玩順序排列的所有關卡。 */
-const LEVELS = SCENES.flatMap((scene) =>
-  scene.levels.map((level, i) => ({ ...level, scene, title: `${scene.name}第 ${i + 1} 關・${level.name}` })),
-);
+interface Stage {
+  id: string;
+  title: string;
+  scene: SceneContent;
+  /** 開始前要說明的重點。 */
+  focus?: string;
+  start(run: StageRun, context: ModeContext): StartMode;
+}
+
+const levelStage = (scene: SceneContent, { id, name, focus, entries }: LevelContent, number: number): Stage => ({
+  id,
+  title: `${scene.name}第 ${number} 關・${name}`,
+  scene,
+  focus,
+  start: (run, { progress }) =>
+    startLevel({
+      ...run,
+      planWaves: () =>
+        planLevel({
+          fresh: entries,
+          review: shuffle(reviewEntries(id, progress.cleared), Math.random),
+          waves: WAVES,
+          random: Math.random,
+        }),
+    }),
+});
+
+const bossStage = (scene: SceneContent, boss: BossContent): Stage => ({
+  id: boss.id,
+  title: `${scene.name} Boss 戰・${boss.opponent}`,
+  scene,
+  start: (run) => startBoss(boss, run),
+});
+
+/** 依遊玩順序排列的所有關卡與 Boss 戰。 */
+const STAGES = SCENES.flatMap((scene) => [
+  ...scene.levels.map((level, i) => levelStage(scene, level, i + 1)),
+  ...(scene.boss ? [bossStage(scene, scene.boss)] : []),
+]);
 
 /** 選關畫面：依序列出各場景的關卡，並在這裡選難度。 */
 export const startLevelSelect: StartMode = (root, context) => {
   const { progress, difficulty, exit } = context;
   // 全部過關後，Enter 重玩最後一關。
-  const suggested = nextLevelId(SCENES, progress.cleared) ?? LEVELS.at(-1)!.id;
+  const suggested = nextLevelId(SCENES, progress.cleared) ?? STAGES.at(-1)!.id;
   root.innerHTML = levelSelectView({
     scenes: SCENES,
     statusOf: (id) => levelStatus(SCENES, progress.cleared, id),
@@ -52,12 +88,12 @@ export const startLevelSelect: StartMode = (root, context) => {
 /** 建議接著玩的關卡所在的場景，讓首頁一開始就顯示玩家目前的進度所在。 */
 export const suggestedScene = (cleared: readonly string[]): SceneId => {
   const id = nextLevelId(SCENES, cleared);
-  return (LEVELS.find((level) => level.id === id) ?? LEVELS.at(-1)!).scene.id;
+  return (STAGES.find((stage) => stage.id === id) ?? STAGES.at(-1)!).scene.id;
 };
 
 /** 有教學重點的關卡先說明重點，再開始。 */
 function play(context: ModeContext, id: string): void {
-  const { focus, title, scene } = LEVELS.find((level) => level.id === id)!;
+  const { focus, title, scene } = STAGES.find((stage) => stage.id === id)!;
   context.stage.show(scene.id);
   if (focus) context.open(startBriefing(title, focus, () => begin(context, id)));
   else begin(context, id);
@@ -82,20 +118,13 @@ const startBriefing = (title: string, focus: string, onStart: () => void): Start
 
 function begin(context: ModeContext, id: string): void {
   const { progress, open } = context;
-  const index = LEVELS.findIndex((level) => level.id === id);
-  const level = LEVELS[index]!;
-  const next = LEVELS[index + 1];
+  const index = STAGES.findIndex((stage) => stage.id === id);
+  const stage = STAGES[index]!;
+  const next = STAGES[index + 1];
   open(
-    startLevel({
-      name: level.title,
-      timeScale: level.scene.timeScale,
-      planWaves: () =>
-        planLevel({
-          fresh: level.entries,
-          review: shuffle(reviewEntries(id, progress.cleared), Math.random),
-          waves: WAVES,
-          random: Math.random,
-        }),
+    stage.start({
+      name: stage.title,
+      timeScale: stage.scene.timeScale,
       onWon() {
         const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
         progress.markCleared(id);
@@ -104,6 +133,6 @@ function begin(context: ModeContext, id: string): void {
       },
       next: next ? () => play(context, next.id) : null,
       leave: () => open(startLevelSelect),
-    }),
+    }, context),
   );
 }

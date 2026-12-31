@@ -10,6 +10,9 @@ export interface KeyboardHint {
   shiftHeld: boolean;
 }
 
+export const heartIcons = (left: number, total: number) =>
+  `<span class="hearts" role="img" aria-label="剩 ${left} 顆愛心">${'♥'.repeat(left)}<i>${'♥'.repeat(total - left)}</i></span>`;
+
 export const symbolName = (symbol: string) => (symbol === SPACE ? '空格' : symbol);
 
 export const target = (chars: CharView[]) =>

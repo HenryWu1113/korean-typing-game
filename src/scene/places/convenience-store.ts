@@ -14,7 +14,7 @@ const STORE = { width: 5, height: 1.5, depth: 2.4 };
 /** 雨夜裡的便利商店，樓上是商辦招牌。 */
 export const buildConvenienceStore: BuildPlace = (models) => ({
   object: new Group().add(store(models), upperFloors(), outdoorSeats(models)),
-  actor: createActor(models, { at: [1.62, 0.02, -1.12], scale: 1.45 }),
+  actor: createActor(models, { at: [1.62, 0.02, -1.12], scale: 1.45, faceY: 0.68, clearFrom: -0.12 }),
   atmosphere: {
     sky: [[0, '#0a1420'], [0.55, '#16293a'], [0.8, '#35405a'], [1, '#4a4660']],
     fog: 0x2a3d55,
