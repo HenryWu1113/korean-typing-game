@@ -397,6 +397,7 @@ body:has(.collection) #scene.ready { opacity: 0.45; }
 .voice-problem { color: var(--consonant); font-weight: 700; font-size: 0.95rem; }
 @media (max-width: 860px) { .chip small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .card.spoken { animation: none; } }
+
 /* 較矮的畫面：場景變多時，選關仍盡量一頁看完。 */
 @media (max-height: 740px) {
   .level-select { padding: 8px 24px; gap: 6px; }
