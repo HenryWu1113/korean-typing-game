@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 開始前可選悠閒、普通、地獄，並看得到各自的差別；預設為普通
 - [ ] 愛心依序為 8、5、3 顆，落下速度依序為慢、中、快
