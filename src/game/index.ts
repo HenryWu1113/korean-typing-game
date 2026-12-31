@@ -1,17 +1,18 @@
 import { CONVENIENCE_STORE } from '../content/convenience-store';
 import { onClick, type StartMode } from '../ui/mode';
 import { bindSoundToggles } from '../ui/sound-toggles';
+import { DIFFICULTIES } from './difficulty';
 import { announce, announceCombo, burst, chainBeam, shieldFlash, thud, type Point } from './effects';
 import {
   choosePowerUp,
   createLevel,
-  NORMAL,
   releaseLock,
   splitWaves,
   strike,
   tick,
   type FallingEntry,
   type Level,
+  type LevelConfig,
   type Outcome,
 } from './level';
 import type { PowerUp } from './power-ups';
@@ -26,14 +27,15 @@ const CHOICE_GUARD_MS = 1000;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
-export const startGame: StartMode = (root, { exit, stage, sound }) => {
+export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) => {
+  const { name: difficultyName, config } = DIFFICULTIES[difficulty.current];
   root.innerHTML = playShell();
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const field = part('.field');
   const wordLayer = part('.words');
   const overlay = part('.overlay');
 
-  let level: Level = newLevel();
+  let level: Level = newLevel(config);
   let hint: PlayHint = { ...NO_HINT, shiftHeld: false };
   let paused = false;
   let choosableAt = 0;
@@ -74,15 +76,15 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
   }
 
   function draw(): void {
-    part('.hud').innerHTML = hud(level);
-    wordLayer.innerHTML = words(level, hint.miss !== null);
+    part('.hud').innerHTML = hud(level, difficultyName);
+    wordLayer.innerHTML = words(level, hint.miss);
     const text = part('.message');
     text.textContent = message(level, hint);
     text.classList.toggle('miss', hint.miss !== null);
     part('.keys').innerHTML = keys(level, hint);
     place();
     onClick(root, '#pause', pause);
-    if (level.status === 'won' || level.status === 'lost') showOverlay(resultView(level));
+    if (level.status === 'won' || level.status === 'lost') showOverlay(resultView(level, difficultyName));
   }
 
   function place(): void {
@@ -156,7 +158,7 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
   }
 
   function restart(): void {
-    level = newLevel();
+    level = newLevel(config);
     hint = { ...hint, ...NO_HINT };
     resume();
     draw();
@@ -220,11 +222,11 @@ export const startGame: StartMode = (root, { exit, stage, sound }) => {
   };
 };
 
-function newLevel(): Level {
+function newLevel(config: LevelConfig): Level {
   const entries = [...CONVENIENCE_STORE];
   for (let i = entries.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [entries[i], entries[j]] = [entries[j]!, entries[i]!];
   }
-  return createLevel(splitWaves(entries, WAVES), NORMAL, Math.floor(Math.random() * 2 ** 31));
+  return createLevel(splitWaves(entries, WAVES), config, Math.floor(Math.random() * 2 ** 31));
 }

@@ -218,3 +218,10 @@ summary { cursor: pointer; }
 .offer b { font-size: 1.25rem; }
 .offer kbd { position: absolute; top: 8px; left: 8px; min-width: 1.7em; padding: 1px 0; border-radius: 4px; background: var(--next); font: inherit; font-weight: 700; }
 .beam { height: 8px; margin-top: -4px; border-radius: 4px; background: var(--next); transform-origin: 0 50%; }
+
+/* 難度 */
+.difficulty-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.difficulty-picker button { display: grid; justify-items: center; padding: 6px 14px; background: transparent; color: var(--ink); border-color: #a9b2b7; font-size: 0.9rem; font-weight: 400; line-height: 1.5; }
+.difficulty-picker b { font-size: 1.1rem; }
+.difficulty-picker button[aria-pressed='true'] { background: var(--next); border-color: var(--ink); }
+.word .restarted { margin: 4px 0 0; padding: 0 10px; border-radius: 4px; background: var(--consonant); color: #fff; font-weight: 700; }

@@ -1,21 +1,24 @@
 import './style.css';
 import { createSound } from './audio';
 import { startGame } from './game';
+import { createDifficultyChoice } from './game/difficulty';
 import { startPractice } from './practice';
 import { mountBackdrop } from './ui/backdrop';
 import { listenKeyboard } from './typing/keyboard';
+import { bindDifficultyPicker, difficultyPicker } from './ui/difficulty-picker';
 import { bindSoundToggles, soundToggles } from './ui/sound-toggles';
 import { onClick, type Mode, type StartMode } from './ui/mode';
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const stage = mountBackdrop(document.querySelector('#scene')!, document.querySelector('#scene-status')!);
 const sound = createSound(() => bindSoundToggles(root, sound));
+const difficulty = createDifficultyChoice();
 let mode: Mode | null = null;
 
 function open(start: StartMode): void {
   mode?.stop();
   root.classList.remove('home');
-  mode = start(root, { exit: home, stage, sound });
+  mode = start(root, { exit: home, stage, sound, difficulty });
 }
 
 function home(): void {
@@ -26,6 +29,7 @@ function home(): void {
     <section class="sign panel">
       <h1>韓文打字遊戲</h1>
       <p>單字會從上面落下來，在落地前打完它。<br />不用切換輸入法，照著亮起來的鍵按就好。</p>
+      ${difficultyPicker()}
       <div class="actions">
         <button type="button" id="play">開始玩</button>
         <button type="button" class="secondary" id="practice">先練習組字</button>
@@ -39,6 +43,7 @@ function home(): void {
       </details>
     </section>`;
   bindSoundToggles(root, sound);
+  bindDifficultyPicker(root, difficulty);
   onClick(root, '#play', () => open(startGame));
   onClick(root, '#practice', () => open(startPractice));
 }

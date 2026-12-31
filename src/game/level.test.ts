@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createLevel, lockedEntry, releaseLock, strike, tick, type Level, type LevelConfig } from './level';
 
-const CONFIG: LevelConfig = { hearts: 2, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [] };
-const level = (...words: string[]) => createLevel([words.map((korean) => ({ korean, meaning: korean }))], CONFIG);
+const CONFIG: LevelConfig = { hearts: 2, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [], timeScale: 1, restartOnMiss: false };
+const levelWith = (config: Partial<LevelConfig>, ...words: string[]) =>
+  createLevel([words.map((korean) => ({ korean, meaning: korean }))], { ...CONFIG, ...config });
+const level = (...words: string[]) => levelWith({}, ...words);
 
 const run = (start: Level, seconds: number, step = 0.5) => {
   let current = start;
@@ -84,6 +86,42 @@ describe('連擊與分數', () => {
     expect(l).toMatchObject({ cleared: 1, score: 33, combo: 3 });
     l = run(l, 12);
     expect(l).toMatchObject({ score: 33, combo: 3, hearts: 1 });
+  });
+});
+
+describe('打錯須從頭重打', () => {
+  const strict = (...words: string[]) => levelWith({ restartOnMiss: true }, ...words);
+
+  it('該詞條的輸入歸零、連擊中斷，但維持鎖定且不扣愛心', () => {
+    const l = type(run(strict('물', '빵'), 2), 'anQ');
+    expect(l).toMatchObject({ combo: 0, mistakes: 1, hearts: 2 });
+    expect(lockedEntry(l)).toMatchObject({ entry: { korean: '물' }, typing: { done: 0 } });
+    expect(type(l, 'f').cleared).toBe(0);
+    expect(type(l, 'anf')).toMatchObject({ cleared: 1, combo: 3 });
+  });
+
+  it('只有真的失去進度時才說要從頭打', () => {
+    const wrong = { code: 'KeyK', shift: false };
+    const spawned = run(strict('물', '빵'), 2);
+    expect(strike(spawned, wrong).events).toMatchObject([{ kind: 'miss', restarted: false }]);
+    const typed = strike(type(spawned, 'an'), wrong);
+    expect(typed.events).toMatchObject([{ kind: 'miss', expected: 'ㄹ', restarted: true }]);
+    expect(strike(typed.level, wrong).events).toMatchObject([{ kind: 'miss', expected: 'ㅁ', restarted: false }]);
+    expect(strike(type(run(level('물'), 1), 'an'), wrong).events).toMatchObject([{ restarted: false }]);
+  });
+
+  it('沒有鎖定時打錯，不影響任何詞條', () => {
+    const l = run(strict('물', '빵'), 2);
+    expect(type(l, 'k').falling).toEqual(l.falling);
+  });
+});
+
+describe('時間倍數', () => {
+  it('同時放慢或加快落下與出現的間隔', () => {
+    const at = (timeScale: number) => run(levelWith({ timeScale }, '물', '빵', '껌', '차'), 4);
+    expect(at(2).falling[0]!.y).toBeCloseTo(at(1).falling[0]!.y / 2);
+    expect(at(0.5).falling[0]!.y).toBeCloseTo(at(1).falling[0]!.y * 2);
+    expect([2, 1].map((scale) => at(scale).falling.length)).toEqual([2, 4]);
   });
 });
 

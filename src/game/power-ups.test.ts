@@ -4,7 +4,7 @@ import { startTyping } from '../typing/session';
 import { choosePowerUp, createLevel, splitWaves, strike, tick, type Level, type LevelConfig } from './level';
 import { drawOffers, NO_POWER_UPS, type PowerUp } from './power-ups';
 
-const CONFIG: LevelConfig = { hearts: 3, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [] };
+const CONFIG: LevelConfig = { hearts: 3, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [], timeScale: 1, restartOnMiss: false };
 const entry = (korean: string) => ({ korean, meaning: korean });
 const level = (...waves: string[][]) => createLevel(waves.map((w) => w.map(entry)), CONFIG);
 const withPower = (l: Level, kind: PowerUp, count = 1): Level => ({

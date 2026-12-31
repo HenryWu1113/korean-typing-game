@@ -37,6 +37,10 @@ export interface LevelConfig {
   fallPerStroke: number;
   /** 各波次的熱鬧程度；沒寫到的波次視為 CALM。 */
   waves: readonly WavePace[];
+  /** 整體時間的倍數，同時影響落下與出現的間隔；越大越慢。 */
+  timeScale: number;
+  /** 打錯時，該詞條是否要從頭重打。 */
+  restartOnMiss: boolean;
 }
 
 /** 以每鍵約 1.8 秒的入門者能穩定過關為準；間隔隨長度調整，換單字也不會改變難度。打得快時會提早補上下一個，不必空等。 */
@@ -48,6 +52,8 @@ export const NORMAL: LevelConfig = {
   fallBase: 15,
   fallPerStroke: 1,
   waves: [CALM, { minFalling: 2, fallScale: 1.4 }, { minFalling: 3, fallScale: 1.8 }],
+  timeScale: 1,
+  restartOnMiss: false,
 };
 
 /** 提早補上時，與上一個詞條至少相隔的秒數，避免同時冒出來。 */
@@ -100,8 +106,8 @@ export type LevelEvent =
   | { kind: 'cleared'; item: FallingEntry; points: number; bonus: number }
   /** 由連鎖爆炸消除，不是玩家打完的。 */
   | { kind: 'blasted'; item: FallingEntry; points: number }
-  /** expected 為 null 代表沒有任何詞條以這個字母開頭。 */
-  | { kind: 'miss'; pressed: string; expected: string | null };
+  /** expected 為 null 代表沒有任何詞條以這個字母開頭。restarted 代表該詞條已輸入的部分歸零。 */
+  | { kind: 'miss'; pressed: string; expected: string | null; restarted: boolean };
 
 export interface Outcome {
   level: Level;
@@ -160,8 +166,8 @@ function lowest(items: readonly FallingEntry[]): FallingEntry | null {
 export function tick(level: Level, seconds: number): Outcome {
   if (level.status !== 'playing') return { level, events: [] };
   const events: LevelEvent[] = [];
-  const { fallBase, fallPerStroke } = level.config;
-  const scale = pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
+  const { fallBase, fallPerStroke, timeScale } = level.config;
+  const scale = timeScale * pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
 
   const moved = level.falling.map((f) => ({
     ...f,
@@ -197,19 +203,20 @@ export function strike(level: Level, stroke: Stroke): Outcome {
 
   const target =
     lockedEntry(level) ?? lowest(level.falling.filter((f) => expectedSymbol(f.typing) === pressed));
-  if (!target) return miss(level, pressed, null);
+  if (!target) return miss(level, { kind: 'miss', pressed, expected: null, restarted: false });
 
-  const { session, result } = press(target.typing, stroke);
-  if (result.kind === 'miss') return miss(level, pressed, result.expected);
-
+  const { session, result } = press(target.typing, stroke, level.config.restartOnMiss);
   const item = { ...target, typing: session };
+  const falling = level.falling.map((f) => (f.id === item.id ? item : f));
+  if (result.kind === 'miss') return miss({ ...level, falling }, result);
+
   const combo = level.combo + 1;
   const hit: Level = {
     ...level,
     combo,
     bestCombo: Math.max(level.bestCombo, combo),
     lockedId: item.id,
-    falling: level.falling.map((f) => (f.id === item.id ? item : f)),
+    falling,
   };
   if (result.kind !== 'complete') return { level: hit, events: [{ kind: 'hit', item }] };
 
@@ -271,11 +278,8 @@ export function releaseLock(level: Level): Level {
   };
 }
 
-function miss(level: Level, pressed: string, expected: string | null): Outcome {
-  return {
-    level: { ...level, combo: 0, mistakes: level.mistakes + 1 },
-    events: [{ kind: 'miss', pressed, expected }],
-  };
+function miss(level: Level, event: Extract<LevelEvent, { kind: 'miss' }>): Outcome {
+  return { level: { ...level, combo: 0, mistakes: level.mistakes + 1 }, events: [event] };
 }
 
 function settle(level: Level): Level {
@@ -300,11 +304,12 @@ function spawn(level: Level): Level {
   const lane = pickLane(level);
   // 提早補上只是讓詞條早點出現，省下的時間還給下一個，整體不會變趕。
   const early = level.falling.length > 0 ? Math.max(0, level.untilSpawn) : 0;
+  const { spawnBase, spawnPerStroke, timeScale } = level.config;
   return {
     ...level,
     queue: level.queue.filter((_, i) => i !== index),
     falling: [...level.falling, { id: level.nextId, entry, typing, lane, y: 0 }],
-    untilSpawn: early + level.config.spawnBase + level.config.spawnPerStroke * typing.steps.length,
+    untilSpawn: early + (spawnBase + spawnPerStroke * typing.steps.length) * timeScale,
     sinceSpawn: 0,
     nextId: level.nextId + 1,
     lastLane: lane,

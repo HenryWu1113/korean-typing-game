@@ -19,11 +19,12 @@ export const playShell = () => `
     <div class="overlay" hidden></div>
   </div>`;
 
-export function hud(level: Level): string {
+export function hud(level: Level, difficultyName: string): string {
   const { hearts, config, combo, score, queue, falling, wave, waveCount } = level;
   const icons = '♥'.repeat(hearts) + `<i>${'♥'.repeat(config.hearts - hearts)}</i>`;
   return `
     <span class="hearts" role="img" aria-label="剩 ${hearts} 顆愛心">${icons}</span>
+    <span>${difficultyName}</span>
     <span>第 <b>${wave}</b>／${waveCount} 波</span>
     <span>連擊 <b>${combo}</b></span>
     <span>分數 <b>${score}</b></span>
@@ -63,14 +64,14 @@ export function choiceView({ wave, offers, powerUps }: Level): string {
     </section>`;
 }
 
-export function words(level: Level, missed: boolean): string {
-  return level.falling.map((item) => word(item, item.id === level.lockedId, missed)).join('');
+export function words(level: Level, miss: PlayHint['miss']): string {
+  return level.falling.map((item) => word(item, item.id === level.lockedId, miss)).join('');
 }
 
-function word(item: FallingEntry, locked: boolean, missed: boolean): string {
+function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): string {
   const chars = viewChars(item.typing);
   const body = locked
-    ? `<div class="tiles" lang="ko">${chars.map((c) => tile(c, missed)).join('')}</div>`
+    ? `<div class="tiles" lang="ko">${chars.map((c) => tile(c, miss !== null)).join('')}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
     : '';
   return `
     <article class="word ${locked ? 'locked' : ''}" data-id="${item.id}">
@@ -85,6 +86,7 @@ export function message(level: Level, hint: PlayHint): string {
   const expected = expectedSymbol((locked ?? lowestEntry(level))?.typing ?? NO_TYPING);
   if (hint.miss) {
     const pressed = symbolName(hint.miss.pressed);
+    if (hint.miss.restarted && locked && expected) return `你按了 ${pressed}，不是 ${symbolName(hint.miss.expected!)}。從頭打：${pressHint(expected)}`;
     return hint.miss.expected
       ? `你按了 ${pressed}，這裡要${pressHint(hint.miss.expected)}`
       : `沒有 ${pressed} 開頭的詞條`;
@@ -116,12 +118,13 @@ export const pausedView = () => `
     <p class="tip">按 Enter 繼續</p>
   </section>`;
 
-export function resultView(level: Level): string {
+export function resultView(level: Level, difficultyName: string): string {
   const missed = [...new Map(level.landed.map((e) => [e.korean, e])).values()];
   return `
     <section class="sign panel">
       <h1>${level.status === 'won' ? '過關！' : '愛心用完了'}</h1>
       <dl>
+        <div><dt>難度</dt><dd>${difficultyName}</dd></div>
         <div><dt>分數</dt><dd>${level.score}</dd></div>
         <div><dt>打完</dt><dd>${level.cleared} 個</dd></div>
         ${level.blasted ? `<div><dt>連鎖炸掉</dt><dd>${level.blasted} 個</dd></div>` : ''}

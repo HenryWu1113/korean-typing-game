@@ -34,7 +34,8 @@ export type PressResult =
   | { kind: 'ignored' }
   | { kind: 'hit' }
   | { kind: 'complete' }
-  | { kind: 'miss'; pressed: string; expected: string };
+  /** restarted：這次打錯讓已輸入的部分歸零。 */
+  | { kind: 'miss'; pressed: string; expected: string; restarted: boolean };
 
 export interface SlotView {
   role: SlotRole;
@@ -80,14 +81,20 @@ export function expectedSymbol(session: TypingSession): string | null {
   return session.steps[session.done]?.symbol ?? null;
 }
 
-export function press(session: TypingSession, stroke: Stroke): { session: TypingSession; result: PressResult } {
+/** restartOnMiss：打錯時整個詞條從頭打，否則停在原處。 */
+export function press(
+  session: TypingSession,
+  stroke: Stroke,
+  restartOnMiss = false,
+): { session: TypingSession; result: PressResult } {
   const pressed = symbolFor(stroke);
   const expected = expectedSymbol(session);
   if (pressed === null || expected === null) return { session, result: { kind: 'ignored' } };
   if (pressed !== expected) {
+    const restarted = restartOnMiss && session.done > 0;
     return {
-      session: { ...session, mistakes: session.mistakes + 1 },
-      result: { kind: 'miss', pressed, expected },
+      session: { ...session, done: restarted ? 0 : session.done, mistakes: session.mistakes + 1 },
+      result: { kind: 'miss', pressed, expected, restarted },
     };
   }
   const next = { ...session, done: session.done + 1 };
