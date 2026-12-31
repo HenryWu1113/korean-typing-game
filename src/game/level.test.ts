@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLevel, lockedEntry, releaseLock, strike, tick, type Level, type LevelConfig } from './level';
+import type { Stage } from '../progress/mastery';
+import { createLevel, isFlawless, isKoreanHidden, lockedEntry, releaseLock, REVEAL_SECONDS, setStage, strike, tick, type Level, type LevelConfig, type LevelEvent } from './level';
 
 const CONFIG: LevelConfig = { hearts: 2, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [], timeScale: 1, restartOnMiss: false };
 const levelWith = (config: Partial<LevelConfig>, ...words: string[]) =>
@@ -161,5 +162,128 @@ describe('長句', () => {
     const l = run(start('이거 데워 주세요', '물'), 4);
     expect(words(l)).toEqual(['이거 데워 주세요']);
     expect(words(run(l, 6))).toEqual(['이거 데워 주세요', '물']);
+  });
+});
+
+describe('一鍵不錯', () => {
+  const finish = (l: Level, keys: string) => {
+    const before = type(l, keys.slice(0, -1));
+    const last = keys.at(-1)!;
+    const { events } = strike(before, { code: `Key${last.toUpperCase()}`, shift: false });
+    const cleared = events.find((e): e is Extract<LevelEvent, { kind: 'cleared' }> => e.kind === 'cleared');
+    return isFlawless(cleared!.item);
+  };
+  const spawned = (config: Partial<LevelConfig> = {}) => run(levelWith(config, '물', '우유'), 2);
+
+  it('從頭到尾沒打錯才算', () => {
+    expect(finish(spawned(), 'anf')).toBe(true);
+    expect(finish(spawned(), 'ankf')).toBe(false);
+  });
+
+  it('地獄從頭重打後打完也不算', () => {
+    expect(finish(spawned({ restartOnMiss: true }), 'ankanf')).toBe(false);
+  });
+
+  it('放棄鎖定後重打不算，不論放棄前有沒有打錯', () => {
+    expect(finish(releaseLock(type(spawned(), 'an')), 'anf')).toBe(false);
+    expect(finish(releaseLock(type(spawned(), 'ak')), 'anf')).toBe(false);
+  });
+
+  it('只歸咎於該詞條，不影響別的詞條', () => {
+    expect(finish(type(spawned(), 'akknf'), 'dndb')).toBe(true);
+    expect(finish(releaseLock(type(spawned(), 'a')), 'dndb')).toBe(true);
+  });
+
+  it('沒有鎖定時按到不存在的開頭，不歸咎於任何詞條', () => {
+    const { level: l, events } = strike(spawned(), { code: 'KeyK', shift: false });
+    expect(events).toMatchObject([{ kind: 'miss', item: null }]);
+    expect(finish(l, 'anf')).toBe(true);
+  });
+
+  it('打錯的事件帶有被打錯的詞條', () => {
+    const { events } = strike(type(spawned(), 'a'), { code: 'KeyK', shift: false });
+    expect(events).toMatchObject([{ kind: 'miss', item: { entry: { korean: '물' } } }]);
+  });
+});
+
+describe('提示階段', () => {
+  /** 各詞條的提示階段依序由 stages 指定。 */
+  const staged = (stages: Stage[], ...words: string[]) => {
+    const entries = words.map((korean) => ({ korean, meaning: korean }));
+    return createLevel([entries], { ...CONFIG, fallBase: 40, waves: [{ minFalling: 2, fallScale: 1 }] }, 1, new Map(entries.map((e, i) => [e, stages[i]!])));
+  };
+  const hidden = (l: Level) => l.falling.filter(isKoreanHidden).map((f) => f.entry.korean);
+  /** 每半秒推進一次，直到顯示韓文，回傳經過的秒數。 */
+  const untilRevealed = (start: Level, korean: string) => {
+    let l = start;
+    for (let seconds = 0; seconds < 30; seconds += 0.5) {
+      if (!hidden(l).includes(korean)) return seconds;
+      l = tick(l, 0.5).level;
+    }
+    throw new Error('一直沒有顯示韓文');
+  };
+
+  it('只有第 3 階段看不到韓文', () => {
+    expect(hidden(run(staged([1, 2, 3], '물', '빵', '콜라'), 2.5))).toEqual(['콜라']);
+  });
+
+  it('沒看到韓文就打完，得分加倍', () => {
+    expect(type(run(staged([3], '물'), 1), 'anf').score).toBe(66);
+    expect(type(run(staged([2], '물'), 1), 'anf').score).toBe(33);
+  });
+
+  it('打錯仍可加倍，只有顯示韓文才不加倍', () => {
+    expect(type(run(staged([3], '물'), 1), 'aknf').score).toBe(64);
+  });
+
+  it('停頓幾秒後顯示韓文，該次不加倍也不算一鍵不錯', () => {
+    let l = tick(staged([3], '물'), 0.1).level;
+    let shown: LevelEvent[] = [];
+    while (hidden(l).length > 0) ({ level: l, events: shown } = tick(l, 0.5));
+    expect(shown).toMatchObject([{ kind: 'revealed', item: { entry: { korean: '물' }, revealed: true } }]);
+    expect(isFlawless(l.falling[0]!)).toBe(false);
+    expect(type(l, 'anf').score).toBe(33);
+  });
+
+  it('打對字母就重新計時；打錯不會，亂按的人也等得到提示', () => {
+    const waited = run(staged([3], '물'), REVEAL_SECONDS - 1);
+    expect(untilRevealed(type(waited, 'a'), '물')).toBeGreaterThanOrEqual(REVEAL_SECONDS - 0.5);
+    expect(untilRevealed(type(waited, 'k'), '물')).toBeLessThanOrEqual(1.5);
+  });
+
+  it('只計算目前該打的詞條，等待中的不會被偷走時間', () => {
+    let l = run(staged([1, 3], '우산', '물'), 2);
+    // 先花很久慢慢打 우산，물 一直在旁邊等。
+    for (const key of 'dntks') l = type(run(l, 1.5), key);
+    expect(l.cleared).toBe(1);
+    expect(hidden(l)).toEqual(['물']);
+    expect(untilRevealed(l, '물')).toBeGreaterThanOrEqual(REVEAL_SECONDS - 0.5);
+  });
+
+  it('鎖定的詞條優先於最低的詞條計時', () => {
+    const l = run(type(run(staged([3, 3], '물', '빵'), 2), 'Q'), REVEAL_SECONDS + 1);
+    expect(hidden(l)).toEqual(['물']);
+  });
+
+  it('多給回想的時間，落得較慢；其他階段不變', () => {
+    const at = (stage: Stage) => run(staged([stage, 1], '물', '빵'), 1).falling[0]!.y;
+    expect(at(2)).toBe(at(1));
+    expect(at(3)).toBeLessThan(at(1));
+  });
+
+  it('關卡中改變階段，之後再出現時才套用', () => {
+    const water = { korean: '물', meaning: '水' };
+    let l = tick(createLevel([[water], [water]], CONFIG, 1), 0.1).level;
+    l = setStage(l, water, 3);
+    expect(hidden(l)).toEqual([]);
+    expect(l.queue.length + l.laterWaves.length).toBe(1);
+    l = tick({ ...l, falling: [], queue: [water] }, 0.1).level;
+    expect(hidden(l)).toEqual(['물']);
+  });
+
+  it('連鎖爆炸消除第 3 階段的詞條時不加倍', () => {
+    const l = run(staged([1, 3], '도시락', '물'), 2);
+    const boom = type({ ...l, powerUps: { ...l.powerUps, chain: 1 } }, 'ehtlfkr');
+    expect(boom).toMatchObject({ blasted: 1, score: 77 + 30 });
   });
 });

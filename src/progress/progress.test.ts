@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NEW_MASTERY, type Mastery } from './mastery';
 import { levelStatus, nextLevelId } from './unlock';
 import { openProgress, type ProgressStorage } from './store';
 
@@ -68,6 +69,60 @@ describe('存檔', () => {
     expect(progress.problem).toBeNull();
     progress.markCleared('a-1');
     expect(progress).toMatchObject({ cleared: ['a-1'], problem: 'unavailable' });
+  });
+});
+
+describe('熟練度存檔', () => {
+  const WATER: Mastery = { stage: 2, progress: 1, countedOn: '2027-01-04', countedLevels: ['a-1'], trouble: 3 };
+  const saved = (mastery: unknown, cleared: unknown = ['a-1']) => memory(JSON.stringify({ version: 1, cleared, mastery }));
+
+  it('重新開啟仍在，並保留過關進度', () => {
+    const storage = memory('{"version":1,"cleared":["a-1"]}');
+    const first = openProgress(() => storage);
+    expect(first).toMatchObject({ mastery: {}, problem: null });
+    first.setMastery('water', WATER);
+    first.markCleared('a-2');
+    expect(openProgress(() => storage)).toMatchObject({ cleared: ['a-1', 'a-2'], mastery: { water: WATER }, problem: null });
+  });
+
+  it.each([5, null, [], '文字'])('整份熟練度損壞（%j）時告知，但不弄丟過關進度', (broken) => {
+    const storage = saved(broken);
+    const progress = openProgress(() => storage);
+    expect(progress).toMatchObject({ cleared: ['a-1'], mastery: {}, problem: 'corrupt' });
+    progress.setMastery('water', WATER);
+    expect(openProgress(() => storage)).toMatchObject({ cleared: ['a-1'], mastery: { water: WATER }, problem: null });
+  });
+
+  it.each([
+    null,
+    {},
+    { ...NEW_MASTERY, stage: 4 },
+    { ...NEW_MASTERY, stage: '2' },
+    { ...NEW_MASTERY, progress: 2 },
+    { ...NEW_MASTERY, progress: -1 },
+    { ...NEW_MASTERY, countedOn: 5 },
+    { ...NEW_MASTERY, countedLevels: 'a-1' },
+    { ...NEW_MASTERY, trouble: 1e9 },
+  ])('單筆損壞（%j）時只捨棄那一筆', (broken) => {
+    const progress = openProgress(() => saved({ water: WATER, bread: broken }));
+    expect(progress).toMatchObject({ cleared: ['a-1'], problem: 'corrupt' });
+    expect(progress.mastery).toEqual({ water: WATER });
+  });
+
+  it('過關進度損壞時不弄丟熟練度', () => {
+    expect(openProgress(() => saved({ water: WATER }, '壞掉'))).toMatchObject({
+      cleared: [],
+      mastery: { water: WATER },
+      problem: 'corrupt',
+    });
+  });
+
+  it('無法存取時仍記得這次的熟練度', () => {
+    const progress = openProgress(() => {
+      throw new Error('SecurityError');
+    });
+    progress.setMastery('water', WATER);
+    expect(progress.mastery).toEqual({ water: WATER });
   });
 });
 

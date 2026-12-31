@@ -1,4 +1,6 @@
 /** 玩家的長期進度，存在瀏覽器。所有進度都集中在這一份存檔。 */
+import { parseMastery, type Mastery } from './mastery';
+
 const STORAGE_KEY = 'korean-typing-game.progress';
 /** 改變既有欄位的意義時才加一，並在 read 轉換舊資料；只新增欄位不必改。 */
 const VERSION = 1;
@@ -11,13 +13,17 @@ export type ProgressProblem = 'corrupt' | 'unavailable';
 export interface ProgressStore {
   /** 已過關的關卡 id。 */
   readonly cleared: readonly string[];
+  /** 以詞條 id 記錄的熟練度；沒有紀錄代表還沒遇過。 */
+  readonly mastery: Readonly<Record<string, Mastery>>;
   readonly problem: ProgressProblem | null;
   markCleared(levelId: string): void;
+  setMastery(entryId: string, mastery: Mastery): void;
 }
 
 interface Saved {
   version: number;
   cleared: string[];
+  mastery?: Record<string, Mastery>;
   /** 不認得的欄位原樣留著，較新版本存的資料不會被舊版本弄丟。 */
   [field: string]: unknown;
 }
@@ -38,11 +44,17 @@ export function openProgress(storage: () => ProgressStorage = () => localStorage
     get cleared() {
       return saved.cleared;
     },
+    get mastery() {
+      return saved.mastery ?? {};
+    },
     get problem() {
       return problem;
     },
     markCleared(levelId) {
       if (!saved.cleared.includes(levelId)) save({ cleared: [...saved.cleared, levelId] });
+    },
+    setMastery(entryId, mastery) {
+      save({ mastery: { ...saved.mastery, [entryId]: mastery } });
     },
   };
 }
@@ -62,8 +74,18 @@ function read(storage: () => ProgressStorage): { saved: Saved; problem: Progress
   const list: unknown[] = Array.isArray(data.cleared) ? data.cleared : [];
   const cleared = list.filter((id): id is string => typeof id === 'string');
   const version = typeof data.version === 'number' ? Math.max(data.version, VERSION) : VERSION;
-  const intact = Array.isArray(data.cleared) && cleared.length === list.length;
-  return { saved: { ...data, version, cleared }, problem: intact ? null : 'corrupt' };
+  const { mastery, intact: masteryIntact } = readMastery(data.mastery);
+  const intact = Array.isArray(data.cleared) && cleared.length === list.length && masteryIntact;
+  return { saved: { ...data, version, cleared, mastery }, problem: intact ? null : 'corrupt' };
+}
+
+/** 逐筆讀取，損壞的只捨棄那一筆。這個欄位是後來才加的，沒有不算損壞。 */
+function readMastery(value: unknown): { mastery?: Record<string, Mastery>; intact: boolean } {
+  if (value === undefined) return { intact: true };
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { intact: false };
+  const records = Object.entries(value).map(([id, record]) => [id, parseMastery(record)] as const);
+  const valid = records.filter((entry): entry is [string, Mastery] => entry[1] !== null);
+  return { mastery: Object.fromEntries(valid), intact: valid.length === records.length };
 }
 
 function parseObject(text: string): Record<string, unknown> | null {

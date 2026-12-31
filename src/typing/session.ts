@@ -121,6 +121,22 @@ export function viewChars({ chars, steps, done }: TypingSession): CharView[] {
   });
 }
 
+/** 只含已打對的部分，連還差哪些位置也不透露，供看不到韓文時使用。 */
+export function viewTyped(session: TypingSession): CharView[] {
+  const last = session.steps[session.done - 1]?.charIndex ?? -1;
+  return viewChars(session)
+    .slice(0, last + 1)
+    .map((char) => ({
+      ...char,
+      text: char.composed,
+      status: 'done',
+      slots: char.slots
+        .map((slot) => ({ ...slot, parts: slot.parts.filter((part) => part.typed) }))
+        .filter((slot) => slot.parts.length > 0)
+        .map((slot) => ({ ...slot, jamo: joinJamo(slot.parts.map((part) => part.jamo)) })),
+    }));
+}
+
 function composeTyped(slots: SlotView[]): string {
   const typed = (role: SlotRole) =>
     joinJamo((slots.find((s) => s.role === role)?.parts ?? []).filter((p) => p.typed).map((p) => p.jamo));

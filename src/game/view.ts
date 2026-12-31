@@ -1,8 +1,9 @@
-import { expectedSymbol, viewChars, type CharView } from '../typing/session';
+import type { StageChange } from '../progress/tracker';
+import { expectedSymbol, viewChars, viewTyped, type CharView } from '../typing/session';
 import { keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
 import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
-import { lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
+import { isKoreanHidden, lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
 
 export interface PlayHint {
   miss: Extract<LevelEvent, { kind: 'miss' }> | null;
@@ -69,6 +70,7 @@ export function words(level: Level, miss: PlayHint['miss']): string {
 }
 
 function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): string {
+  if (isKoreanHidden(item)) return hiddenWord(item, locked, miss);
   const chars = viewChars(item.typing);
   const { meaning, register } = item.entry;
   const body = locked
@@ -78,6 +80,21 @@ function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): stri
     <article class="word ${locked ? 'locked' : ''} ${register ? 'sentence' : ''}" data-id="${item.id}">
       ${target(chars)}
       <p class="meaning">${meaning}${register ? ` <span class="register">${register}</span>` : ''}</p>
+      ${body}
+    </article>`;
+}
+
+/** 只顯示中文。未打到的部分一律是同一個「？」，不透露還有幾個字、有沒有終聲。 */
+function hiddenWord(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): string {
+  const { meaning, register } = item.entry;
+  const unknown = `<div class="tile current unknown ${miss ? 'missed' : ''}"><div class="composed">？</div></div>`;
+  const body = locked
+    ? `<div class="tiles" lang="ko">${tileGroups(viewTyped(item.typing), false)}${unknown}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
+    : '';
+  return `
+    <article class="word hidden-korean ${locked ? 'locked' : ''} ${register ? 'sentence' : ''}" data-id="${item.id}">
+      <p class="meaning">${meaning}</p>
+      <p class="recall">${register ? `<span class="register">${register}</span> ` : ''}想出韓文，得分 ×2</p>
       ${body}
     </article>`;
 }
@@ -94,24 +111,40 @@ function tileGroups(chars: CharView[], missed: boolean): string {
 
 export function message(level: Level, hint: PlayHint): string {
   const locked = lockedEntry(level);
-  const expected = expectedSymbol((locked ?? lowestEntry(level))?.typing ?? NO_TYPING);
-  if (hint.miss) {
-    const pressed = symbolName(hint.miss.pressed);
-    if (hint.miss.restarted && locked && expected) return `你按了 ${pressed}，不是 ${symbolName(hint.miss.expected!)}。從頭打：${pressHint(expected)}`;
-    return hint.miss.expected
-      ? `你按了 ${pressed}，這裡要${pressHint(hint.miss.expected)}`
-      : `沒有 ${pressed} 開頭的詞條`;
-  }
-  if (expected === null) return '';
-  return locked ? `${pressHint(expected)}（Esc 換一個）` : `${pressHint(expected)}，開始打 ${lowestEntry(level)!.entry.korean}`;
+  if (hint.miss) return missMessage(hint.miss, locked);
+  const next = locked ?? lowestEntry(level);
+  if (!next) return '';
+  if (isKoreanHidden(next)) return locked ? '繼續打（Esc 換一個）' : `想想「${next.entry.meaning}」的韓文，直接開始打`;
+  if (next.stage > 1) return locked ? '看著韓文打（Esc 換一個）' : `開始打 ${next.entry.korean}`;
+  const press = pressHint(expectedSymbol(next.typing)!);
+  return locked ? `${press}（Esc 換一個）` : `${press}，開始打 ${next.entry.korean}`;
 }
 
-const NO_TYPING = { chars: [], steps: [], done: 0, mistakes: 0 };
+/** 依被打錯的詞條當時的提示階段，決定可以透露多少。 */
+function missMessage(miss: NonNullable<PlayHint['miss']>, locked: FallingEntry | null): string {
+  const pressed = symbolName(miss.pressed);
+  if (!miss.item || miss.expected === null) return `沒有 ${pressed} 開頭的詞條`;
+  if (isKoreanHidden(miss.item)) return `你按了 ${pressed}，不對${miss.restarted ? '。從頭打' : ''}`;
+  if (miss.item.stage > 1) return `你按了 ${pressed}，這裡是 ${symbolName(miss.expected)}${miss.restarted ? '。從頭打' : ''}`;
+  if (miss.restarted && locked) return `你按了 ${pressed}，不是 ${symbolName(miss.expected)}。從頭打：${pressHint(expectedSymbol(locked.typing)!)}`;
+  return `你按了 ${pressed}，這裡要${pressHint(miss.expected)}`;
+}
+
+export const clearedNote = ({ points, bonus, item }: Extract<LevelEvent, { kind: 'cleared' }>): string => {
+  const reasons = [isKoreanHidden(item) ? '只看中文 ×2' : '', bonus > 0 ? `連擊加分 ${bonus}` : ''].filter(Boolean);
+  return `+${points}${reasons.length ? `（${reasons.join('、')}）` : ''}`;
+};
+
+const STAGE_TEXT = { 1: '有按鍵提示', 2: '不再提示按鍵', 3: '只看中文' };
+
+export const stageNote = ({ from, to }: StageChange): string =>
+  to > from ? `▲ 升到第 ${to} 階段：${STAGE_TEXT[to]}` : `▼ 退回第 ${to} 階段：${to === 1 ? STAGE_TEXT[1] : '會顯示韓文'}`;
 
 export function keys(level: Level, hint: PlayHint): string {
   const next = lockedEntry(level) ?? lowestEntry(level);
   return keyboard({
-    expected: next ? expectedSymbol(next.typing) : null,
+    // 只有第 1 階段提示下一鍵。
+    expected: next?.stage === 1 ? expectedSymbol(next.typing) : null,
     wrongCode: hint.wrongCode,
     shiftHeld: hint.shiftHeld,
   });

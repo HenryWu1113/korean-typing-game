@@ -1,8 +1,9 @@
 import { earlierEntries, SCENES } from '../content/scenes';
 import { startLevel } from '../game';
 import { planLevel } from '../game/plan';
-import { shuffle } from '../game/random';
+import { localDate, reviewOrder } from '../progress/mastery';
 import type { ProgressProblem } from '../progress/store';
+import { masteryOf, trackMastery } from '../progress/tracker';
 import { levelStatus, nextLevelId } from '../progress/unlock';
 import { bindDifficultyPicker } from '../ui/difficulty-picker';
 import { onClick, type ModeContext, type StartMode } from '../ui/mode';
@@ -11,8 +12,8 @@ import { levelSelectView } from './view';
 const WAVES = 3;
 
 const PROBLEM_TEXT: Record<ProgressProblem, string> = {
-  corrupt: '之前的過關紀錄有損壞，讀不到的部分要重新開始。遊戲照常進行。',
-  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄會消失。遊戲照常進行。',
+  corrupt: '之前的遊玩紀錄有損壞，讀不到的部分要重新開始。遊戲照常進行。',
+  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄與熟練度會消失。遊戲照常進行。',
 };
 
 /** 依遊玩順序排列的所有關卡。 */
@@ -60,10 +61,11 @@ function play(context: ModeContext, id: string): void {
       planWaves: () =>
         planLevel({
           fresh: level.entries,
-          review: shuffle(earlierEntries(id), Math.random),
+          review: reviewOrder(earlierEntries(id), (entry) => masteryOf(progress, entry), Math.random),
           waves: WAVES,
           random: Math.random,
         }),
+      mastery: trackMastery(progress, id, () => localDate(new Date())),
       onWon() {
         const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
         progress.markCleared(id);
