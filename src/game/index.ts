@@ -1,6 +1,6 @@
 import { onClick, type StartMode } from '../ui/mode';
 import { bindSoundToggles } from '../ui/sound-toggles';
-import { DIFFICULTIES } from './difficulty';
+import { configFor, DIFFICULTIES } from './difficulty';
 import { announce, announceCombo, burst, chainBeam, shieldFlash, thud, type Point } from './effects';
 import {
   choosePowerUp,
@@ -32,6 +32,8 @@ const NO_HINT = { miss: null, wrongCode: null };
 /** 要玩的關卡，以及它與選關畫面、進度之間的關係。 */
 export interface LevelRun {
   name: string;
+  /** 場景的時間倍數，疊加在難度上。 */
+  timeScale?: number;
   /** 每次開始或重玩時重新安排詞條。 */
   planWaves(): Entry[][];
   /** 決定各詞條的提示階段，並在事件發生當下記錄熟練度。 */
@@ -47,7 +49,8 @@ export interface LevelRun {
 export type StageRun = Omit<LevelRun, 'planWaves' | 'mastery'>;
 
 export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
-  const { name: difficultyName, config } = DIFFICULTIES[difficulty.current];
+  const { name: difficultyName } = DIFFICULTIES[difficulty.current];
+  const config = configFor(difficulty.current, run.timeScale);
   root.innerHTML = playShell();
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const field = part('.field');

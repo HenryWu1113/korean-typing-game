@@ -1,6 +1,6 @@
 import { startBoss } from '../boss';
 import { startCollection } from '../collection';
-import { earlierEntries, SCENES, type BossContent, type LevelContent } from '../content/scenes';
+import { reviewEntries, SCENES, type BossContent, type LevelContent, type SceneContent, type SceneId } from '../content/scenes';
 import { startLevel, type StageRun } from '../game';
 import { planLevel } from '../game/plan';
 import { localDate, reviewOrder } from '../progress/mastery';
@@ -9,7 +9,7 @@ import { masteryOf, trackMastery } from '../progress/tracker';
 import { levelStatus, nextLevelId } from '../progress/unlock';
 import { bindDifficultyPicker } from '../ui/difficulty-picker';
 import { onClick, type ModeContext, type StartMode } from '../ui/mode';
-import { levelSelectView } from './view';
+import { briefingView, levelSelectView } from './view';
 
 const WAVES = 3;
 
@@ -21,19 +21,24 @@ const PROBLEM_TEXT: Record<ProgressProblem, string> = {
 interface Stage {
   id: string;
   title: string;
+  scene: SceneContent;
+  /** 開始前要說明的重點。 */
+  focus?: string;
   start(run: StageRun, progress: ProgressStore): StartMode;
 }
 
-const levelStage = ({ id, entries }: LevelContent, title: string): Stage => ({
+const levelStage = (scene: SceneContent, { id, name, focus, entries }: LevelContent, number: number): Stage => ({
   id,
-  title,
+  title: `${scene.name}第 ${number} 關・${name}`,
+  scene,
+  focus,
   start: (run, progress) =>
     startLevel({
       ...run,
       planWaves: () =>
         planLevel({
           fresh: entries,
-          review: reviewOrder(earlierEntries(id), (entry) => masteryOf(progress, entry), Math.random),
+          review: reviewOrder(reviewEntries(id, progress.cleared), (entry) => masteryOf(progress, entry), Math.random),
           waves: WAVES,
           random: Math.random,
         }),
@@ -41,16 +46,17 @@ const levelStage = ({ id, entries }: LevelContent, title: string): Stage => ({
     }),
 });
 
-const bossStage = (boss: BossContent, title: string): Stage => ({
+const bossStage = (scene: SceneContent, boss: BossContent): Stage => ({
   id: boss.id,
-  title,
+  title: `${scene.name} Boss 戰・${boss.opponent}`,
+  scene,
   start: (run) => startBoss(boss, run),
 });
 
 /** 依遊玩順序排列的所有關卡與 Boss 戰。 */
-const STAGES = SCENES.flatMap(({ name, levels, boss }) => [
-  ...levels.map((level, i) => levelStage(level, `${name}第 ${i + 1} 關・${level.name}`)),
-  ...(boss ? [bossStage(boss, `${name} Boss 戰・${boss.opponent}`)] : []),
+const STAGES = SCENES.flatMap((scene) => [
+  ...scene.levels.map((level, i) => levelStage(scene, level, i + 1)),
+  ...(scene.boss ? [bossStage(scene, scene.boss)] : []),
 ]);
 
 /** 選關畫面：依序列出各場景的關卡，並在這裡選難度。 */
@@ -83,13 +89,45 @@ export const startLevelSelect: StartMode = (root, context) => {
   };
 };
 
+/** 建議接著玩的關卡所在的場景，讓首頁一開始就顯示玩家目前的進度所在。 */
+export const suggestedScene = (cleared: readonly string[]): SceneId => {
+  const id = nextLevelId(SCENES, cleared);
+  return (STAGES.find((stage) => stage.id === id) ?? STAGES.at(-1)!).scene.id;
+};
+
+/** 有教學重點的關卡先說明重點，再開始。 */
 function play(context: ModeContext, id: string): void {
+  const { focus, title, scene } = STAGES.find((stage) => stage.id === id)!;
+  context.stage.show(scene.id);
+  if (focus) context.open(startBriefing(title, focus, () => begin(context, id)));
+  else begin(context, id);
+}
+
+const startBriefing = (title: string, focus: string, onStart: () => void): StartMode => (root, { open }) => {
+  const leave = () => open(startLevelSelect);
+  root.innerHTML = briefingView(title, focus);
+  onClick(root, '#start', onStart);
+  onClick(root, '#back', leave);
+  return {
+    onStroke(stroke) {
+      if (stroke.code === 'Escape') leave();
+      else if (stroke.code === 'Enter') onStart();
+      else return false;
+      return true;
+    },
+    onShift() {},
+    stop() {},
+  };
+};
+
+function begin(context: ModeContext, id: string): void {
   const { progress, open } = context;
   const index = STAGES.findIndex((stage) => stage.id === id);
   const stage = STAGES[index]!;
   const next = STAGES[index + 1];
   const run: StageRun = {
     name: stage.title,
+    timeScale: stage.scene.timeScale,
     onWon() {
       const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
       progress.markCleared(id);

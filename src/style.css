@@ -258,6 +258,11 @@ summary { cursor: pointer; }
   .word.sentence .composed { font-size: 2.2rem; }
 }
 
+/* 關卡重點說明：靠下並收窄，露出場景。 */
+#app:has(.briefing) { justify-content: flex-end; }
+.briefing { align-self: center; max-width: min(36em, 100%); padding: 16px 32px 14px; gap: 10px; }
+.briefing h1 { font-size: 1.6rem; }
+
 /* 熟練度：第 3 提示階段只顯示中文，以及升降階的說明。 */
 .word.hidden-korean { border-top-color: var(--next); }
 .word.hidden-korean .meaning { color: var(--ink); font-size: 1.7rem; font-weight: 700; line-height: 1.4; }
@@ -392,3 +397,8 @@ body:has(.collection) #scene.ready { opacity: 0.45; }
 .voice-problem { color: var(--consonant); font-weight: 700; font-size: 0.95rem; }
 @media (max-width: 860px) { .chip small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .card.spoken { animation: none; } }
+/* 較矮的畫面：場景變多時，選關仍盡量一頁看完。 */
+@media (max-height: 740px) {
+  .level-select { padding: 8px 24px; gap: 6px; }
+  .level { padding: 4px 8px; line-height: 1.4; }
+}

@@ -1,27 +1,33 @@
 import {
-  ACESFilmicToneMapping, Color, DirectionalLight, Fog, HalfFloatType, HemisphereLight, LoopOnce, PerspectiveCamera, Scene,
+  ACESFilmicToneMapping, Color, DirectionalLight, Fog, Group, HalfFloatType, HemisphereLight, PerspectiveCamera, Scene,
   Timer, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { SceneId } from '../content/scenes';
+import type { Actor, Reaction } from './actor';
+import { removeAndDispose } from './dispose';
 import { loadModels } from './models';
-import { backdrop, buildStreet } from './street';
-import { rain, wetRoad } from './weather';
+import { PLACES } from './places';
+import type { Place } from './places/place';
+import { buildStreet } from './street';
+import { backdrop, rain, wetRoad } from './weather';
+
+export type { Reaction };
 
 /** 畫面上的一塊區域，單位為像素。 */
 export type Area = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
-/** cleared、landed：一般關卡。spoke、replied、timedOut、beaten：Boss 戰中說話、被回應打中、等不到回應、耐力歸零。 */
-export type Reaction = 'cleared' | 'landed' | 'spoke' | 'replied' | 'timedOut' | 'beaten';
-
 export interface Stage {
-  /** 店員對遊戲中發生的事做出反應。 */
+  /** 換成某個場景的布景，並釋放前一個。 */
+  show(id: SceneId): void;
+  /** 場景人物對遊戲中發生的事做出反應。 */
   react(reaction: Reaction): void;
   /** 讓場景的路面對齊畫面上的某個高度（像素），null 代表預設位置。 */
   alignGround(y: number | null): void;
-  /** Boss 戰：把鏡頭拉近，讓店員的上半身填滿指定區域；null 代表回到街景。 */
+  /** Boss 戰：把鏡頭拉近，讓場景人物的上半身填滿指定區域；null 代表回到街景。 */
   closeUp(area: Area | null): void;
 }
 
@@ -31,9 +37,8 @@ const CAMERA_DISTANCE = 12;
 const CAMERA_HEIGHT = 1.55;
 /** 詞條落地的位置：馬路靠近人行道的邊緣。 */
 const GROUND = new Vector3(0, 0, 1.9);
-const CLERK = { x: 1.62, z: -1.12 };
-/** 特寫時區域中心對準的高度、區域內至少要看到的寬與高，以及鏡頭與店員的距離。 */
-const CLOSE_UP = { y: 0.68, width: 0.8, height: 0.86, distance: 2.6 };
+/** 特寫時區域內至少要看到的寬與高，以及鏡頭與人物的距離。對準哪裡由各場景的人物決定。 */
+const CLOSE_UP = { width: 0.8, height: 0.86, distance: 2.6 };
 const NEAR = 0.5;
 
 export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
@@ -44,11 +49,12 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
 
   const scene = new Scene();
   scene.background = new Color(0x0c171f);
-  scene.fog = new Fog(0x2a3d55, 14, 38);
-  scene.add(new HemisphereLight(0x9dbfe0, 0x3a3344, 1.9));
+  const fog = new Fog(0x000000, 14, 38);
+  scene.fog = fog;
+  const skyLight = new HemisphereLight(0xffffff, 0x3a3344, 1.9);
   const moon = new DirectionalLight(0xa9c6ff, 0.9);
   moon.position.set(-5, 9, 7);
-  scene.add(moon, backdrop(), buildStreet(models));
+  scene.add(skyLight, moon, buildStreet(models));
 
   const road = wetRoad(60, 14);
   road.object.position.set(0, -0.1, 8.7);
@@ -57,21 +63,20 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   const drops = rain();
   scene.add(drops.object);
 
-  const clerk = models.actor('character-employee', { at: [CLERK.x, 0.02, CLERK.z], scale: 1.45 });
-  scene.add(clerk.object);
-  const action = (name: string) => clerk.mixer.clipAction(clerk.clips.find((c) => c.name === name)!);
-  const idle = action('idle').play();
-  const [yes, no] = [action('emote-yes'), action('emote-no')];
-  const reactions: Record<Reaction, typeof idle> = {
-    cleared: yes,
-    landed: no,
-    spoke: action('interact-right'),
-    replied: yes,
-    timedOut: no,
-    beaten: action('jump'),
-  };
-  for (const reaction of Object.values(reactions)) reaction.setLoop(LoopOnce, 1);
-  clerk.mixer.addEventListener('finished', () => idle.reset().fadeIn(0.2).play());
+  let current: { id: SceneId; place: Place; root: Group } | null = null;
+
+  function show(id: SceneId): void {
+    if (current?.id === id) return;
+    if (current) removeAndDispose(current.root);
+    const place = PLACES[id](models);
+    const { atmosphere } = place;
+    const root = new Group().add(place.object, place.actor.object, backdrop(atmosphere.sky));
+    fog.color.setHex(atmosphere.fog);
+    skyLight.color.setHex(atmosphere.skyLight);
+    scene.add(root);
+    current = { id, place, root };
+    if (close) layout();
+  }
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, 60);
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
@@ -93,23 +98,23 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
 
     camera.aspect = width / height;
     camera.near = NEAR;
-    if (close) return frameClerk(close, width, height);
+    if (close && current) return frameActor(close, current.place.actor, width, height);
     const visiblePerUnit = 2 * Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * camera.aspect;
     camera.position.set(0, CAMERA_HEIGHT, Math.max(CAMERA_DISTANCE, MIN_VISIBLE_WIDTH / visiblePerUnit));
     camera.lookAt(0, CAMERA_HEIGHT - 0.1, 0);
     camera.clearViewOffset();
     camera.updateMatrixWorld();
     // 平移畫面而不轉動鏡頭，讓路面對齊落地線，建築也保持筆直。
-    const current = ((1 - GROUND.clone().project(camera).y) / 2) * height;
-    camera.setViewOffset(width, height, 0, current - (groundY ?? height * 0.8), width, height);
+    const roadY = ((1 - GROUND.clone().project(camera).y) / 2) * height;
+    camera.setViewOffset(width, height, 0, roadY - (groundY ?? height * 0.8), width, height);
   }
 
-  function frameClerk({ left, top, width: w, height: h }: Area, width: number, height: number): void {
-    const { y, distance } = CLOSE_UP;
-    camera.position.set(CLERK.x, y, CLERK.z + distance);
-    camera.lookAt(CLERK.x, y, CLERK.z);
-    // 略過玻璃門面與窗框，否則會擋在店員前面。
-    camera.near = camera.position.z + 0.12;
+  function frameActor({ left, top, width: w, height: h }: Area, { face, clearFrom }: Actor, width: number, height: number): void {
+    const { distance } = CLOSE_UP;
+    camera.position.set(face.x, face.y, face.z + distance);
+    camera.lookAt(face);
+    // 略過人物前方的東西，例如玻璃門面或攤車檯面，否則會擋住人物。
+    camera.near = camera.position.z - clearFrom;
     const pixelsPerUnit = height / (2 * distance * Math.tan((FIELD_OF_VIEW * Math.PI) / 360));
     const zoom = Math.min(w / CLOSE_UP.width, h / CLOSE_UP.height) / pixelsPerUnit;
     camera.setViewOffset(width, height, width / 2 - (left + w / 2) / zoom, height / 2 - (top + h / 2) / zoom, width / zoom, height / zoom);
@@ -121,8 +126,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   timer.connect(document);
   renderer.setAnimationLoop((now) => {
     timer.update(now);
-    clerk.mixer.update(timer.getDelta());
-    drops.object.visible = !reducedMotion.matches;
+    current?.place.actor.update(timer.getDelta());
+    drops.object.visible = !reducedMotion.matches && current?.place.atmosphere.rain === true;
     if (!reducedMotion.matches) {
       drops.update(timer.getElapsed());
       road.update(timer.getElapsed());
@@ -131,11 +136,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   });
 
   return {
-    react(name) {
-      idle.fadeOut(0.1);
-      for (const reaction of Object.values(reactions)) reaction.stop();
-      reactions[name].reset().play();
-    },
+    show,
+    react: (reaction) => current?.place.actor.react(reaction),
     alignGround(y) {
       if (y === groundY) return;
       groundY = y;

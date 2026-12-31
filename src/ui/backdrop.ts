@@ -1,3 +1,4 @@
+import type { SceneId } from '../content/scenes';
 import type { Area, Reaction, Stage } from '../scene';
 
 /**
@@ -7,6 +8,7 @@ import type { Area, Reaction, Stage } from '../scene';
 export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): Stage {
   let stage: Stage | null = null;
   let groundY: number | null = null;
+  let scene: SceneId | null = null;
   let close: Area | null = null;
 
   status.textContent = '街景載入中…';
@@ -14,6 +16,7 @@ export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): S
     .then(({ createStage }) => createStage(canvas))
     .then((ready) => {
       stage = ready;
+      if (scene) stage.show(scene);
       stage.alignGround(groundY);
       stage.closeUp(close);
       canvas.classList.add('ready');
@@ -25,6 +28,10 @@ export function mountBackdrop(canvas: HTMLCanvasElement, status: HTMLElement): S
     });
 
   return {
+    show(id) {
+      scene = id;
+      stage?.show(id);
+    },
     react: (reaction: Reaction) => stage?.react(reaction),
     alignGround(y) {
       groundY = y;

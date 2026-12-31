@@ -1,6 +1,6 @@
 import type { BossContent } from '../content/scenes';
 import type { StageRun } from '../game';
-import { DIFFICULTIES } from '../game/difficulty';
+import { configFor, DIFFICULTIES } from '../game/difficulty';
 import { announce, announceCombo, burst, damageNumber, thud } from '../game/effects';
 import { pausedView } from '../game/view';
 import { onClick, type StartMode } from '../ui/mode';
@@ -19,7 +19,8 @@ const LOST_RESULT_MS = 2500;
 const NO_HINT = { miss: null, wrongCode: null };
 
 export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root, { stage, sound, difficulty }) => {
-  const { name: difficultyName, config } = DIFFICULTIES[difficulty.current];
+  const { name: difficultyName } = DIFFICULTIES[difficulty.current];
+  const config = configFor(difficulty.current, run.timeScale);
   root.innerHTML = bossShell(boss.opponent);
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const field = part('.field');
