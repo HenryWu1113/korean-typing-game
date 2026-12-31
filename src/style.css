@@ -263,6 +263,17 @@ summary { cursor: pointer; }
 .briefing { align-self: center; max-width: min(36em, 100%); padding: 16px 32px 14px; gap: 10px; }
 .briefing h1 { font-size: 1.6rem; }
 
+/* 熟練度：第 3 提示階段只顯示中文，以及升降階的說明。 */
+.word.hidden-korean { border-top-color: var(--next); }
+.word.hidden-korean .meaning { color: var(--ink); font-size: 1.7rem; font-weight: 700; line-height: 1.4; }
+.word.hidden-korean.sentence .meaning { font-size: 1.3rem; }
+.word.hidden-korean:not(.locked) { white-space: normal; }
+.recall { color: var(--ghost); font-size: 0.85rem; }
+.tile.unknown { align-self: stretch; display: grid; place-items: center; border-style: dashed; color: var(--ghost); }
+.stage-change { position: absolute; top: 0; left: 0; z-index: 4; padding: 3px 14px; border-radius: 6px; font-weight: 700; font-size: 1.1rem; white-space: nowrap; pointer-events: none; animation: fade 2.2s forwards; }
+.stage-change.up { background: var(--next); color: var(--ink); }
+.stage-change.down { background: var(--consonant); color: #fff; }
+
 /* Boss 戰：上方是對方的耐力，中間是對話與人物特寫，下方是玩家的回應與倒數。 */
 .stamina { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 6px; background: rgb(12 23 31 / 0.82); }
 .stamina b { font-size: 1.2rem; }

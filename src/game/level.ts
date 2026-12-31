@@ -1,6 +1,7 @@
 /** 一個關卡的規則：波次、落下、鎖定、消除、連擊、愛心與強化。不依賴畫面，時間由外部推進。 */
 import type { Stroke } from '../hangul/layout';
 import { symbolFor } from '../hangul/layout';
+import type { Stage } from '../progress/mastery';
 import { expectedSymbol, press, startTyping, type TypingSession } from '../typing/session';
 import {
   comboBonus,
@@ -15,6 +16,8 @@ import {
 export type Register = '半語' | '해요體';
 
 export interface Entry {
+  /** 用來記錄熟練度；沒有 id 的詞條不記錄。 */
+  id?: string;
   korean: string;
   meaning: string;
   register?: Register | null;
@@ -64,6 +67,9 @@ const LONG_SENTENCE_STROKES = 12;
 /** 長句超出的每一鍵，落地所需時間再多幾秒。 */
 const FALL_PER_EXTRA_STROKE = 1.5;
 
+/** 第 3 提示階段停頓幾秒後顯示韓文。各難度相同，熟練度才不受難度影響。 */
+export const REVEAL_SECONDS = 5;
+
 /** 提早補上時，與上一個詞條至少相隔的秒數，避免同時冒出來。 */
 const MIN_SPAWN_GAP = 1.5;
 
@@ -74,7 +80,21 @@ export interface FallingEntry {
   lane: number;
   /** 0 是頂端，1 是地面。 */
   y: number;
+  /** 出現當下的提示階段，之後不變。 */
+  stage: Stage;
+  /** 第 3 階段停頓太久，已經顯示韓文。 */
+  revealed: boolean;
+  /** 輪到這個詞條後，多少秒沒有打對字母。 */
+  idle: number;
+  /** 曾經鎖定後又放棄。 */
+  released: boolean;
 }
+
+/** 只顯示中文，玩家還看不到韓文。 */
+export const isKoreanHidden = (item: FallingEntry) => item.stage === 3 && !item.revealed;
+
+/** 這次出現到目前為止，是否一鍵不錯且沒有靠重打或顯示韓文。 */
+export const isFlawless = (item: FallingEntry) => item.typing.mistakes === 0 && !item.released && !item.revealed;
 
 export interface Level {
   readonly config: LevelConfig;
@@ -89,6 +109,8 @@ export interface Level {
   readonly offers: readonly PowerUp[];
   readonly powerUps: PowerUps;
   readonly seed: number;
+  /** 之後出現時要用的提示階段；沒寫到的視為第 1 階段。 */
+  readonly stages: ReadonlyMap<Entry, Stage>;
   readonly falling: readonly FallingEntry[];
   readonly lockedId: number | null;
   readonly hearts: number;
@@ -110,12 +132,14 @@ export type LevelEvent =
   | { kind: 'spawned'; item: FallingEntry }
   | { kind: 'landed'; item: FallingEntry; blocked: boolean }
   | { kind: 'hit'; item: FallingEntry }
+  /** 第 3 階段停頓太久而顯示韓文。 */
+  | { kind: 'revealed'; item: FallingEntry }
   /** bonus 是連擊加分多給的部分，已含在 points 內。 */
   | { kind: 'cleared'; item: FallingEntry; points: number; bonus: number }
   /** 由連鎖爆炸消除，不是玩家打完的。 */
   | { kind: 'blasted'; item: FallingEntry; points: number }
-  /** expected 為 null 代表沒有任何詞條以這個字母開頭。restarted 代表該詞條已輸入的部分歸零。 */
-  | { kind: 'miss'; pressed: string; expected: string | null; restarted: boolean };
+  /** expected 與 item 為 null 代表沒有任何詞條以這個字母開頭，不歸咎於任何詞條。restarted 代表該詞條已輸入的部分歸零。 */
+  | { kind: 'miss'; pressed: string; expected: string | null; restarted: boolean; item: FallingEntry | null };
 
 export interface Outcome {
   level: Level;
@@ -126,6 +150,7 @@ export function createLevel(
   waves: readonly (readonly Entry[])[],
   config: LevelConfig = NORMAL,
   seed = 1,
+  stages: ReadonlyMap<Entry, Stage> = new Map(),
 ): Level {
   const [queue = [], ...laterWaves] = waves;
   return {
@@ -138,6 +163,7 @@ export function createLevel(
     offers: [],
     powerUps: NO_POWER_UPS,
     seed,
+    stages,
     falling: [],
     lockedId: null,
     hearts: config.hearts,
@@ -155,6 +181,12 @@ export function createLevel(
   };
 }
 
+/** 改變詞條之後出現時的提示階段；已經在畫面上的不受影響。 */
+export const setStage = (level: Level, entry: Entry, stage: Stage): Level => ({
+  ...level,
+  stages: new Map(level.stages).set(entry, stage),
+});
+
 export const lockedEntry = (level: Level): FallingEntry | null =>
   level.falling.find((f) => f.id === level.lockedId) ?? null;
 
@@ -168,16 +200,19 @@ function lowest(items: readonly FallingEntry[]): FallingEntry | null {
 export function tick(level: Level, seconds: number): Outcome {
   if (level.status !== 'playing') return { level, events: [] };
   const events: LevelEvent[] = [];
-  const scale = level.config.timeScale * pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
+  const slowdown = pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
 
   const moved = level.falling.map((f) => ({
     ...f,
-    y: f.y + seconds / (fallSeconds(level.config, f) * scale),
+    y: f.y + seconds / ((fallSeconds(level.config, f) * level.config.timeScale + recallSeconds(f.stage)) * slowdown),
   }));
   const landed = moved.filter((f) => f.y >= 1);
-  const falling = moved.filter((f) => f.y < 1);
+  const falling = waitForTarget(moved.filter((f) => f.y < 1), level.lockedId, seconds);
   const blocked = Math.min(level.powerUps.shield, landed.length);
   landed.forEach((item, i) => events.push({ kind: 'landed', item, blocked: i < blocked }));
+  for (const item of falling) {
+    if (item.revealed && !level.falling.some((f) => f.id === item.id && f.revealed)) events.push({ kind: 'revealed', item });
+  }
 
   let next: Level = {
     ...level,
@@ -198,18 +233,27 @@ export function tick(level: Level, seconds: number): Outcome {
   return { level: settle(next), events };
 }
 
+/** 只有目前該打的詞條會累計停頓，其他的還沒輪到，不算停頓。 */
+function waitForTarget(items: readonly FallingEntry[], lockedId: number | null, seconds: number): FallingEntry[] {
+  const target = items.find((f) => f.id === lockedId) ?? lowest(items);
+  return items.map((f) => {
+    const idle = f === target ? f.idle + seconds : 0;
+    return { ...f, idle, revealed: f.revealed || (f.stage === 3 && idle >= REVEAL_SECONDS) };
+  });
+}
+
 export function strike(level: Level, stroke: Stroke): Outcome {
   const pressed = symbolFor(stroke);
   if (level.status !== 'playing' || pressed === null) return { level, events: [] };
 
   const target =
     lockedEntry(level) ?? lowest(level.falling.filter((f) => expectedSymbol(f.typing) === pressed));
-  if (!target) return miss(level, { kind: 'miss', pressed, expected: null, restarted: false });
+  if (!target) return miss(level, { kind: 'miss', pressed, expected: null, restarted: false, item: null });
 
   const { session, result } = press(target.typing, stroke, level.config.restartOnMiss);
-  const item = { ...target, typing: session };
+  const item = { ...target, typing: session, idle: result.kind === 'miss' ? target.idle : 0 };
   const falling = level.falling.map((f) => (f.id === item.id ? item : f));
-  if (result.kind === 'miss') return miss({ ...level, falling }, result);
+  if (result.kind === 'miss') return miss({ ...level, falling }, { ...result, item });
 
   const combo = level.combo + 1;
   const hit: Level = {
@@ -221,8 +265,9 @@ export function strike(level: Level, stroke: Stroke): Outcome {
   };
   if (result.kind !== 'complete') return { level: hit, events: [{ kind: 'hit', item }] };
 
-  const bonus = comboBonus(level.powerUps, combo);
-  const points = basePoints(item) + combo + bonus;
+  const times = isKoreanHidden(item) ? 2 : 1;
+  const bonus = comboBonus(level.powerUps, combo) * times;
+  const points = (basePoints(item) + combo) * times + bonus;
   const others = hit.falling.filter((f) => f.id !== item.id);
   const blasted = session.steps.length >= LONG_ENTRY_STROKES ? nearest(others, item, level.powerUps.chain) : [];
   const blasts = blasted.map((f): LevelEvent => ({ kind: 'blasted', item: f, points: basePoints(f) }));
@@ -268,13 +313,13 @@ export function choosePowerUp(level: Level, kind: PowerUp): Level {
   };
 }
 
-/** 放棄鎖定，該詞條的輸入進度歸零。 */
+/** 放棄鎖定，該詞條的輸入進度歸零，但打錯的次數仍留著。 */
 export function releaseLock(level: Level): Level {
   return {
     ...level,
     lockedId: null,
     falling: level.falling.map((f) =>
-      f.id === level.lockedId ? { ...f, typing: startTyping(f.entry.korean) } : f,
+      f.id === level.lockedId ? { ...f, typing: { ...f.typing, done: 0 }, released: true } : f,
     ),
   };
 }
@@ -296,6 +341,9 @@ function fallSeconds({ fallBase, fallPerStroke }: LevelConfig, { typing }: Falli
   return fallBase + fallPerStroke * strokes + FALL_PER_EXTRA_STROKE * Math.max(0, strokes - LONG_SENTENCE_STROKES);
 }
 
+/** 第 3 階段要先回想，落下與下一個出現的時間都多給這麼久；停頓的秒數各難度相同，因此不乘時間倍數。 */
+const recallSeconds = (stage: Stage) => (stage === 3 ? REVEAL_SECONDS : 0);
+
 const isLongSentence = ({ typing }: FallingEntry) => typing.steps.length > LONG_SENTENCE_STROKES;
 
 function shouldSpawn({ config, falling, wave, untilSpawn, sinceSpawn }: Level): boolean {
@@ -311,6 +359,7 @@ function spawn(level: Level): Level {
   const index = Math.max(0, level.queue.findIndex((e) => !used.has(firstSymbol(e))));
   const entry = level.queue[index]!;
   const typing = startTyping(entry.korean);
+  const stage = level.stages.get(entry) ?? 1;
   const lane = pickLane(level);
   // 提早補上只是讓詞條早點出現，省下的時間還給下一個，整體不會變趕。
   const early = level.falling.length > 0 ? Math.max(0, level.untilSpawn) : 0;
@@ -318,8 +367,11 @@ function spawn(level: Level): Level {
   return {
     ...level,
     queue: level.queue.filter((_, i) => i !== index),
-    falling: [...level.falling, { id: level.nextId, entry, typing, lane, y: 0 }],
-    untilSpawn: early + (spawnBase + spawnPerStroke * typing.steps.length) * timeScale,
+    falling: [
+      ...level.falling,
+      { id: level.nextId, entry, typing, lane, y: 0, stage, revealed: false, idle: 0, released: false },
+    ],
+    untilSpawn: early + (spawnBase + spawnPerStroke * typing.steps.length) * timeScale + recallSeconds(stage),
     sinceSpawn: 0,
     nextId: level.nextId + 1,
     lastLane: lane,

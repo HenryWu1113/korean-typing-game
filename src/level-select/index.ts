@@ -2,8 +2,9 @@ import { startBoss } from '../boss';
 import { reviewEntries, SCENES, type BossContent, type LevelContent, type SceneContent, type SceneId } from '../content/scenes';
 import { startLevel, type StageRun } from '../game';
 import { planLevel } from '../game/plan';
-import { shuffle } from '../game/random';
-import type { ProgressProblem } from '../progress/store';
+import { localDate, reviewOrder } from '../progress/mastery';
+import type { ProgressProblem, ProgressStore } from '../progress/store';
+import { masteryOf, trackMastery } from '../progress/tracker';
 import { levelStatus, nextLevelId } from '../progress/unlock';
 import { bindDifficultyPicker } from '../ui/difficulty-picker';
 import { onClick, type ModeContext, type StartMode } from '../ui/mode';
@@ -12,8 +13,8 @@ import { briefingView, levelSelectView } from './view';
 const WAVES = 3;
 
 const PROBLEM_TEXT: Record<ProgressProblem, string> = {
-  corrupt: '之前的過關紀錄有損壞，讀不到的部分要重新開始。遊戲照常進行。',
-  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄會消失。遊戲照常進行。',
+  corrupt: '之前的遊玩紀錄有損壞，讀不到的部分要重新開始。遊戲照常進行。',
+  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄與熟練度會消失。遊戲照常進行。',
 };
 
 interface Stage {
@@ -22,7 +23,7 @@ interface Stage {
   scene: SceneContent;
   /** 開始前要說明的重點。 */
   focus?: string;
-  start(run: StageRun, context: ModeContext): StartMode;
+  start(run: StageRun, progress: ProgressStore): StartMode;
 }
 
 const levelStage = (scene: SceneContent, { id, name, focus, entries }: LevelContent, number: number): Stage => ({
@@ -30,16 +31,17 @@ const levelStage = (scene: SceneContent, { id, name, focus, entries }: LevelCont
   title: `${scene.name}第 ${number} 關・${name}`,
   scene,
   focus,
-  start: (run, { progress }) =>
+  start: (run, progress) =>
     startLevel({
       ...run,
       planWaves: () =>
         planLevel({
           fresh: entries,
-          review: shuffle(reviewEntries(id, progress.cleared), Math.random),
+          review: reviewOrder(reviewEntries(id, progress.cleared), (entry) => masteryOf(progress, entry), Math.random),
           waves: WAVES,
           random: Math.random,
         }),
+      mastery: trackMastery(progress, id, () => localDate(new Date())),
     }),
 });
 
@@ -121,18 +123,17 @@ function begin(context: ModeContext, id: string): void {
   const index = STAGES.findIndex((stage) => stage.id === id);
   const stage = STAGES[index]!;
   const next = STAGES[index + 1];
-  open(
-    stage.start({
-      name: stage.title,
-      timeScale: stage.scene.timeScale,
-      onWon() {
-        const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
-        progress.markCleared(id);
-        const notes = unlocks ? [`解鎖了${next.title}`] : [];
-        return progress.problem === 'unavailable' ? [...notes, PROBLEM_TEXT.unavailable] : notes;
-      },
-      next: next ? () => play(context, next.id) : null,
-      leave: () => open(startLevelSelect),
-    }, context),
-  );
+  const run: StageRun = {
+    name: stage.title,
+    timeScale: stage.scene.timeScale,
+    onWon() {
+      const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
+      progress.markCleared(id);
+      const notes = unlocks ? [`解鎖了${next.title}`] : [];
+      return progress.problem === 'unavailable' ? [...notes, PROBLEM_TEXT.unavailable] : notes;
+    },
+    next: next ? () => play(context, next.id) : null,
+    leave: () => open(startLevelSelect),
+  };
+  open(stage.start(run, progress));
 }

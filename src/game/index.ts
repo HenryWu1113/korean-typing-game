@@ -6,6 +6,7 @@ import {
   choosePowerUp,
   createLevel,
   releaseLock,
+  setStage,
   strike,
   tick,
   type Entry,
@@ -13,12 +14,16 @@ import {
   type Level,
   type Outcome,
 } from './level';
+import type { MasteryTracker, StageChange } from '../progress/tracker';
 import type { PowerUp } from './power-ups';
-import { choiceView, hud, keys, message, pausedView, playShell, resultView, words, type PlayHint } from './view';
+import { choiceView, clearedNote, hud, keys, message, pausedView, playShell, resultView, stageNote, words, type PlayHint } from './view';
 
 /** 單一影格最多推進的秒數，避免卡頓後詞條瞬間落地。 */
 const MAX_FRAME_SECONDS = 0.1;
 const CLEARED_MS = 900;
+const STAGE_NOTE_MS = 2200;
+/** 升降階的說明與詞條上下錯開多少，避免蓋住得分；1 是整個落下區的高度。 */
+const STAGE_NOTE_GAP = 0.2;
 /** 玩家可能還在打字，選擇畫面出現後隔這麼久才接受選擇。 */
 const CHOICE_GUARD_MS = 1000;
 
@@ -31,6 +36,8 @@ export interface LevelRun {
   timeScale?: number;
   /** 每次開始或重玩時重新安排詞條。 */
   planWaves(): Entry[][];
+  /** 決定各詞條的提示階段，並在事件發生當下記錄熟練度。 */
+  mastery: MasteryTracker;
   /** 過關時呼叫一次，回傳結果畫面要補充的話。 */
   onWon(): string[];
   /** 過關後接著玩的下一關；沒有時為 null。 */
@@ -38,8 +45,8 @@ export interface LevelRun {
   leave(): void;
 }
 
-/** Boss 戰與關卡共用的部分。 */
-export type StageRun = Omit<LevelRun, 'planWaves'>;
+/** Boss 戰與關卡共用的部分。Boss 戰不記錄熟練度。 */
+export type StageRun = Omit<LevelRun, 'planWaves' | 'mastery'>;
 
 export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
   const { name: difficultyName } = DIFFICULTIES[difficulty.current];
@@ -50,7 +57,10 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
   const wordLayer = part('.words');
   const overlay = part('.overlay');
 
-  const newLevel = () => createLevel(run.planWaves(), config, Math.floor(Math.random() * 2 ** 31));
+  const newLevel = () => {
+    const waves = run.planWaves();
+    return createLevel(waves, config, Math.floor(Math.random() * 2 ** 31), run.mastery.stagesOf(waves.flat()));
+  };
 
   let level: Level = newLevel();
   let wonNotes: string[] = [];
@@ -66,13 +76,15 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     if (ended && level.status === 'won') wonNotes = run.onWon();
     let blastFrom: Point = { x: 0, y: 0 };
     for (const event of events) {
+      const change = run.mastery.record(event);
+      if (change && event.item) showStageChange(event.item, change);
       if (event.kind === 'miss') hint = { ...hint, miss: event, wrongCode: code };
       if (event.kind === 'hit' || event.kind === 'cleared') {
         hint = { ...hint, ...NO_HINT };
         announceCombo(field, level.combo);
       }
       if (event.kind === 'cleared') {
-        blastFrom = celebrate(event.item, event.bonus > 0 ? `+${event.points}（連擊加分 ${event.bonus}）` : `+${event.points}`);
+        blastFrom = celebrate(event.item, clearedNote(event));
         sound.speak(event.item.entry.korean);
       }
       if (event.kind === 'blasted') {
@@ -85,7 +97,7 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
         continue;
       }
       if (event.kind === 'landed') thud(field);
-      if (event.kind !== 'spawned') sound.play(event.kind, level.combo);
+      if (event.kind !== 'spawned' && event.kind !== 'revealed') sound.play(event.kind, level.combo);
       if (event.kind === 'cleared' || event.kind === 'landed') stage.react(event.kind);
     }
     if (events.length > 0) draw();
@@ -136,6 +148,17 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     burst(field, item.typing.steps.map((s) => s.symbol), center.x, center.y);
     setTimeout(() => element.remove(), CLEARED_MS);
     return center;
+  }
+
+  /** 在詞條消除或落地的位置說明升階、退階，之後再出現時套用。 */
+  function showStageChange(item: FallingEntry, change: StageChange): void {
+    level = setStage(level, item.entry, change.to);
+    const element = document.createElement('div');
+    element.className = `stage-change ${change.to > change.from ? 'up' : 'down'}`;
+    element.innerHTML = `<b lang="ko">${item.entry.korean}</b> ${stageNote(change)}`;
+    field.append(element);
+    position(element, { ...item, y: item.y < 0.5 ? item.y + STAGE_NOTE_GAP : item.y - STAGE_NOTE_GAP });
+    setTimeout(() => element.remove(), STAGE_NOTE_MS);
   }
 
   function showOverlay(html: string): void {
