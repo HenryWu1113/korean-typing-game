@@ -1,5 +1,5 @@
 import { expectedSymbol, viewChars, type CharView } from '../typing/session';
-import { keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
+import { heartIcons, keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
 import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
 import { lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
@@ -21,9 +21,8 @@ export const playShell = () => `
 
 export function hud(level: Level, difficultyName: string): string {
   const { hearts, config, combo, score, queue, falling, wave, waveCount } = level;
-  const icons = '♥'.repeat(hearts) + `<i>${'♥'.repeat(config.hearts - hearts)}</i>`;
   return `
-    <span class="hearts" role="img" aria-label="剩 ${hearts} 顆愛心">${icons}</span>
+    ${heartIcons(hearts, config.hearts)}
     <span>${difficultyName}</span>
     <span>第 <b>${wave}</b>／${waveCount} 波</span>
     <span>連擊 <b>${combo}</b></span>
@@ -83,7 +82,7 @@ function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): stri
 }
 
 /** 以空格分組，長句換行時不會把一個詞拆開。 */
-function tileGroups(chars: CharView[], missed: boolean): string {
+export function tileGroups(chars: CharView[], missed: boolean): string {
   const groups: CharView[][] = [[]];
   for (const char of chars) {
     groups.at(-1)!.push(char);

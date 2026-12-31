@@ -81,6 +81,17 @@ describe('解鎖', () => {
     expect(statuses('a-1', 'a-2')).toEqual(['cleared', 'cleared', 'open']);
   });
 
+  it('Boss 戰接在場景的關卡之後，打完才解鎖下一個場景；沒有 Boss 戰的場景以最後一關代替', () => {
+    const withBoss = [{ levels: [{ id: 'a-1' }], boss: { id: 'a-boss' } }, { levels: [{ id: 'b-1' }] }, { levels: [{ id: 'c-1' }] }];
+    const statusOf = (id: string, ...cleared: string[]) => levelStatus(withBoss, cleared, id);
+    expect(statusOf('a-boss')).toBe('locked');
+    expect(statusOf('a-boss', 'a-1')).toBe('open');
+    expect(statusOf('b-1', 'a-1')).toBe('locked');
+    expect(statusOf('b-1', 'a-1', 'a-boss')).toBe('open');
+    expect(statusOf('c-1', 'a-1', 'a-boss', 'b-1')).toBe('open');
+    expect(nextLevelId(withBoss, ['a-1'])).toBe('a-boss');
+  });
+
   it('已過關的永遠可以重玩，不認得的紀錄不影響', () => {
     expect(statuses('a-2', '已移除的關卡')).toEqual(['open', 'cleared', 'open']);
   });
