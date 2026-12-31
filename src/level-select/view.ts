@@ -30,6 +30,18 @@ export const levelSelectView = ({ scenes, statusOf, suggested, notice }: LevelSe
     <p class="tip">按 Enter 玩黃色框的關卡，或用滑鼠選</p>
   </section>`;
 
+/** 關卡開始前說明這一關要學什麼。 */
+export const briefingView = (title: string, focus: string) => `
+  <section class="sign panel briefing">
+    <h1>${title}</h1>
+    <p>${focus}</p>
+    <div class="actions">
+      <button type="button" id="start">開始</button>
+      <button type="button" class="secondary" id="back">回到選關</button>
+    </div>
+    <p class="tip">按 Enter 開始</p>
+  </section>`;
+
 function levelCard({ id, name, entries }: LevelContent, number: number, status: LevelStatus, suggested: boolean): string {
   const sentences = entries.filter((entry) => entry.kind === '句子').length;
   const content = `${entries.length - sentences} 個單字${sentences ? `・${sentences} 句` : ''}`;

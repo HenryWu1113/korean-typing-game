@@ -5,7 +5,7 @@ export interface ContentEntry extends Entry {
   id: string;
   /** 半語、해요體；單字沒有口吻之分時為 null。 */
   register: Register | null;
-  scene: '便利商店';
+  scene: '校門口小吃攤' | '便利商店';
   kind: '單字' | '句子';
   /** 這個詞條是怎麼選進來的。 */
   source: string;

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createDifficultyChoice, DIFFICULTIES } from './difficulty';
+import { configFor, createDifficultyChoice, DIFFICULTIES } from './difficulty';
 import { NORMAL } from './level';
 
 const KEY = 'korean-typing-game.difficulty';
@@ -20,6 +20,11 @@ it('依規格設定愛心、速度與打錯代價，普通維持原本的節奏'
   expect(easy.config.timeScale).toBeGreaterThan(1);
   expect(hell.config.timeScale).toBeLessThan(1);
   expect(normal.config).toBe(NORMAL);
+});
+
+it('場景可以疊加自己的節奏，沒有指定時就是難度原本的設定', () => {
+  expect(configFor('normal')).toBe(NORMAL);
+  expect(configFor('hell', 2)).toEqual({ ...DIFFICULTIES.hell.config, timeScale: 1.4 });
 });
 
 it('預設為普通，並記得上次的選擇', () => {

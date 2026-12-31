@@ -8,4 +8,4 @@
 | `food/` | Food Kit 2.0 | https://opengameart.org/content/food-kit |
 | `city/` | City Kit (Commercial) 2.1 | https://opengameart.org/content/city-kit-commercial |
 
-招牌、店面、樓房立面、電線杆、馬路與雨由程式產生。店名「별밤 편의점」為虛構。
+招牌、店面、小吃攤與食物、學校、樹、樓房立面、電線杆、馬路與雨由程式產生。店名「별밤 편의점」與校名「별빛초등학교」為虛構，「학교 앞 분식」意思是校門口小吃店，不是特定店家。

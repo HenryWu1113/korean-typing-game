@@ -1,19 +1,26 @@
 import {
-  ACESFilmicToneMapping, DirectionalLight, Fog, HalfFloatType, HemisphereLight, LoopOnce, PerspectiveCamera, Scene,
+  ACESFilmicToneMapping, DirectionalLight, Fog, Group, HalfFloatType, HemisphereLight, PerspectiveCamera, Scene,
   Timer, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { SceneId } from '../content/scenes';
+import type { Reaction } from './actor';
+import { removeAndDispose } from './dispose';
 import { loadModels } from './models';
-import { backdrop, buildStreet } from './street';
-import { rain, wetRoad } from './weather';
+import { PLACES } from './places';
+import type { Place } from './places/place';
+import { buildStreet } from './street';
+import { backdrop, rain, wetRoad } from './weather';
 
-export type Reaction = 'cleared' | 'landed';
+export type { Reaction };
 
 export interface Stage {
-  /** 店員對遊戲中發生的事做出反應。 */
+  /** 換成某個場景的布景，並釋放前一個。 */
+  show(id: SceneId): void;
+  /** 場景人物對遊戲中發生的事做出反應。 */
   react(reaction: Reaction): void;
   /** 讓場景的路面對齊畫面上的某個高度（像素），null 代表預設位置。 */
   alignGround(y: number | null): void;
@@ -33,11 +40,12 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new Scene();
-  scene.fog = new Fog(0x2a3d55, 14, 38);
-  scene.add(new HemisphereLight(0x9dbfe0, 0x3a3344, 1.9));
+  const fog = new Fog(0x000000, 14, 38);
+  scene.fog = fog;
+  const skyLight = new HemisphereLight(0xffffff, 0x3a3344, 1.9);
   const moon = new DirectionalLight(0xa9c6ff, 0.9);
   moon.position.set(-5, 9, 7);
-  scene.add(moon, backdrop(), buildStreet(models));
+  scene.add(skyLight, moon, buildStreet(models));
 
   const road = wetRoad(60, 14);
   road.object.position.set(0, -0.1, 8.7);
@@ -46,13 +54,19 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   const drops = rain();
   scene.add(drops.object);
 
-  const clerk = models.actor('character-employee', { at: [1.62, 0.02, -1.12], scale: 1.45 });
-  scene.add(clerk.object);
-  const action = (name: string) => clerk.mixer.clipAction(clerk.clips.find((c) => c.name === name)!);
-  const idle = action('idle').play();
-  const reactions = { cleared: action('emote-yes'), landed: action('emote-no') };
-  for (const reaction of Object.values(reactions)) reaction.setLoop(LoopOnce, 1);
-  clerk.mixer.addEventListener('finished', () => idle.reset().fadeIn(0.2).play());
+  let current: { id: SceneId; place: Place; root: Group } | null = null;
+
+  function show(id: SceneId): void {
+    if (current?.id === id) return;
+    if (current) removeAndDispose(current.root);
+    const place = PLACES[id](models);
+    const { atmosphere } = place;
+    const root = new Group().add(place.object, place.actor.object, backdrop(atmosphere.sky));
+    fog.color.setHex(atmosphere.fog);
+    skyLight.color.setHex(atmosphere.skyLight);
+    scene.add(root);
+    current = { id, place, root };
+  }
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.5, 60);
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
@@ -78,8 +92,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
     camera.clearViewOffset();
     camera.updateMatrixWorld();
     // 平移畫面而不轉動鏡頭，讓路面對齊落地線，建築也保持筆直。
-    const current = ((1 - GROUND.clone().project(camera).y) / 2) * height;
-    camera.setViewOffset(width, height, 0, current - (groundY ?? height * 0.8), width, height);
+    const roadY = ((1 - GROUND.clone().project(camera).y) / 2) * height;
+    camera.setViewOffset(width, height, 0, roadY - (groundY ?? height * 0.8), width, height);
   }
   window.addEventListener('resize', layout);
   layout();
@@ -88,8 +102,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   timer.connect(document);
   renderer.setAnimationLoop((now) => {
     timer.update(now);
-    clerk.mixer.update(timer.getDelta());
-    drops.object.visible = !reducedMotion.matches;
+    current?.place.actor.update(timer.getDelta());
+    drops.object.visible = !reducedMotion.matches && current?.place.atmosphere.rain === true;
     if (!reducedMotion.matches) {
       drops.update(timer.getElapsed());
       road.update(timer.getElapsed());
@@ -98,11 +112,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   });
 
   return {
-    react(name) {
-      idle.fadeOut(0.1);
-      for (const reaction of Object.values(reactions)) reaction.stop();
-      reactions[name].reset().play();
-    },
+    show,
+    react: (reaction) => current?.place.actor.react(reaction),
     alignGround(y) {
       if (y === groundY) return;
       groundY = y;

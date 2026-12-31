@@ -12,6 +12,9 @@ export function levelStatus(scenes: Scenes, cleared: readonly string[], id: stri
   return index === 0 || cleared.includes(ids[index - 1]!) ? 'open' : 'locked';
 }
 
-/** 第一個還沒過的關卡；全部過關時為 null。 */
-export const nextLevelId = (scenes: Scenes, cleared: readonly string[]): string | null =>
-  levelIds(scenes).find((id) => !cleared.includes(id)) ?? null;
+/** 建議接著玩的關卡：玩到最遠的那一關之後，都過了才回頭補前面沒過的；全部過關時為 null。 */
+export function nextLevelId(scenes: Scenes, cleared: readonly string[]): string | null {
+  const ids = levelIds(scenes);
+  const furthest = Math.max(-1, ...cleared.map((id) => ids.indexOf(id)));
+  return ids[furthest + 1] ?? ids.find((id) => !cleared.includes(id)) ?? null;
+}

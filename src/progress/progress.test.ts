@@ -90,4 +90,15 @@ describe('解鎖', () => {
     expect(nextLevelId(scenes, ['a-1'])).toBe('a-2');
     expect(nextLevelId(scenes, ['a-1', 'a-2', 'b-1'])).toBeNull();
   });
+
+  it('前面加了新場景時，原本開放的關卡維持開放，並建議接著玩原本的進度', () => {
+    const grown = [{ levels: [{ id: 'new-1' }, { id: 'new-2' }] }, { levels: [{ id: 'a-1' }, { id: 'a-2' }, { id: 'a-3' }] }];
+    const cleared = ['a-1', 'a-2'];
+    expect(['new-1', 'new-2', 'a-1', 'a-2', 'a-3'].map((id) => levelStatus(grown, cleared, id))).toEqual([
+      'open', 'locked', 'cleared', 'cleared', 'open',
+    ]);
+    expect(nextLevelId(grown, cleared)).toBe('a-3');
+    expect(nextLevelId(grown, [...cleared, 'new-1'])).toBe('a-3');
+    expect(nextLevelId(grown, [...cleared, 'a-3'])).toBe('new-1');
+  });
 });
