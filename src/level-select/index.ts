@@ -1,4 +1,5 @@
 import { startBoss } from '../boss';
+import { startCollection } from '../collection';
 import { earlierEntries, SCENES, type BossContent, type LevelContent } from '../content/scenes';
 import { startLevel, type StageRun } from '../game';
 import { planLevel } from '../game/plan';
@@ -65,6 +66,7 @@ export const startLevelSelect: StartMode = (root, context) => {
   });
   bindDifficultyPicker(root, difficulty);
   onClick(root, '#home', exit);
+  onClick(root, '#collection', () => context.open(startCollection(() => context.open(startLevelSelect))));
   for (const button of root.querySelectorAll<HTMLElement>('[data-level]')) {
     button.addEventListener('click', () => play(context, button.dataset.level!));
   }
