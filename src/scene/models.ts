@@ -1,5 +1,6 @@
 import { AnimationMixer, Group, Mesh, MeshStandardMaterial, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const SHOP = [
   'character-employee', 'cash-register', 'display-cans', 'display-bread', 'freezers-standing',
@@ -22,7 +23,7 @@ export interface Placement {
 export interface Models {
   /** 複製一個模型，共用幾何與材質。 */
   place(name: ModelName, placement: Placement): Group;
-  /** 模型只有一份的角色，附帶動畫。 */
+  /** 附帶動畫的角色，每次都是獨立的一份。 */
   actor(name: ModelName, placement: Placement): { object: Group; mixer: AnimationMixer; clips: AnimationClip[] };
 }
 
@@ -44,7 +45,8 @@ export async function loadModels(): Promise<Models> {
     place: (name, placement) => position(get(name).scene.clone(), placement),
     actor(name, placement) {
       const { scene, animations } = get(name);
-      return { object: position(scene, placement), mixer: new AnimationMixer(scene), clips: animations };
+      const object = position(cloneSkinned(scene) as Group, placement);
+      return { object, mixer: new AnimationMixer(object), clips: animations };
     },
   };
 }

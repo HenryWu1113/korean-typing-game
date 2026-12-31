@@ -1,5 +1,9 @@
-import { BufferAttribute, BufferGeometry, Color, LineSegments, PlaneGeometry, ShaderMaterial } from 'three';
+import {
+  BufferAttribute, BufferGeometry, Color, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial,
+} from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import type { Atmosphere } from './places/place';
+import { paint } from './signs';
 
 /** 濕馬路：倒映街景，依水窪深淺決定清晰程度。 */
 export function wetRoad(width: number, depth: number): { object: Reflector; update(time: number): void } {
@@ -101,4 +105,17 @@ export function rain(): { object: LineSegments; update(time: number): void } {
   const object = new LineSegments(geometry, material);
   object.frustumCulled = false;
   return { object, update: (time) => void (material.uniforms.time!.value = time) };
+}
+
+/** 遠方的天空。 */
+export function backdrop(colors: Atmosphere['sky']): Mesh {
+  const sky = paint(2, 2, (c, w, h) => {
+    const gradient = c.createLinearGradient(0, 0, 0, h);
+    for (const [offset, color] of colors) gradient.addColorStop(offset, color);
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, w, h);
+  });
+  const mesh = new Mesh(new PlaneGeometry(80, 26), new MeshBasicMaterial({ map: sky, fog: false }));
+  mesh.position.set(0, 9, -20);
+  return mesh;
 }

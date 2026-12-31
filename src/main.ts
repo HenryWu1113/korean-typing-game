@@ -1,7 +1,7 @@
 import './style.css';
 import { createSound } from './audio';
 import { createDifficultyChoice } from './game/difficulty';
-import { startLevelSelect } from './level-select';
+import { startLevelSelect, suggestedScene } from './level-select';
 import { startPractice } from './practice';
 import { openProgress } from './progress/store';
 import { mountBackdrop } from './ui/backdrop';
@@ -14,6 +14,7 @@ const stage = mountBackdrop(document.querySelector('#scene')!, document.querySel
 const sound = createSound(() => bindSoundToggles(root, sound));
 const difficulty = createDifficultyChoice();
 const progress = openProgress();
+stage.show(suggestedScene(progress.cleared));
 let mode: Mode | null = null;
 
 function open(start: StartMode): void {

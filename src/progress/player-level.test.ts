@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SCENES } from '../content/scenes';
+import { earlierEntries, SCENES } from '../content/scenes';
 import { createBattle } from '../boss/battle';
-import { NORMAL } from '../game/level';
+import { configFor } from '../game/difficulty';
 import { planLevel } from '../game/plan';
 import { seededRandom } from '../game/random';
 import { simulate } from '../game/simulation';
@@ -17,15 +17,15 @@ function memory(initial: string | null = null) {
 
 describe('玩家等級', () => {
   it('從等級 1 開始，剛好達到門檻就升級，並說明還差多少', () => {
-    expect(playerLevel(0)).toEqual({ level: 1, earned: 0, needed: 300 });
-    expect(playerLevel(299)).toEqual({ level: 1, earned: 299, needed: 300 });
-    expect(playerLevel(300)).toEqual({ level: 2, earned: 0, needed: 450 });
-    expect(playerLevel(750)).toMatchObject({ level: 3, earned: 0 });
-    expect(playerLevel(1500)).toMatchObject({ level: 4, earned: 0 });
+    expect(playerLevel(0)).toEqual({ level: 1, earned: 0, needed: 250 });
+    expect(playerLevel(249)).toEqual({ level: 1, earned: 249, needed: 250 });
+    expect(playerLevel(250)).toEqual({ level: 2, earned: 0, needed: 400 });
+    expect(playerLevel(650)).toMatchObject({ level: 3, earned: 0 });
+    expect(playerLevel(1300)).toMatchObject({ level: 4, earned: 0 });
   });
 
   it('全部解鎖後仍會繼續升級', () => {
-    expect(playerLevel(1500 + 900 * 3 + 10)).toEqual({ level: 7, earned: 10, needed: 900 });
+    expect(playerLevel(1300 + 800 * 3 + 10)).toEqual({ level: 7, earned: 10, needed: 800 });
   });
 
   it('依玩家等級逐一解鎖冰凍、自動終聲、暴擊', () => {
@@ -50,7 +50,7 @@ describe('獲得經驗值', () => {
     expect(earnXp(progress, { strokes: 115, won: true })).toMatchObject({ gained: 165, leveledUp: false, unlocked: [] });
     expect(earnXp(progress, { strokes: 115, won: true })).toEqual({
       gained: 165,
-      now: { level: 2, earned: 30, needed: 450 },
+      now: { level: 2, earned: 80, needed: 400 },
       leveledUp: true,
       unlocked: ['freeze'],
     });
@@ -58,21 +58,30 @@ describe('獲得經驗值', () => {
   });
 
   it('沒有新解鎖的升級也算升級', () => {
-    const progress = openProgress(memory('{"version":1,"cleared":[],"xp":2399}'));
+    const progress = openProgress(memory('{"version":1,"cleared":[],"xp":2099}'));
     expect(earnXp(progress, { strokes: 1, won: false })).toMatchObject({ leveledUp: true, unlocked: [] });
   });
 });
 
-it('從頭依序過關時，第 2 關就解鎖冰凍，打完第一個場景前解鎖自動終聲', () => {
-  const scene = SCENES.find(({ boss }) => boss)!;
+it('從頭依序過關時，第 2 關解鎖冰凍，第一個場景結束前後解鎖自動終聲，第二個場景內解鎖暴擊', () => {
   const progress = openProgress(memory());
-  const levels = scene.levels.map(({ entries }) => {
-    const waves = planLevel({ fresh: entries, review: [], waves: 3, random: seededRandom(1) });
-    const { level } = simulate(waves, NORMAL, { secondsPerKey: 1.5 });
-    earnXp(progress, { strokes: level.strokes, won: level.status === 'won' });
-    return playerLevel(progress.xp).level;
-  });
-  earnXp(progress, { strokes: createBattle(scene.boss!.turns, NORMAL).maxStamina, won: true });
-  expect(levels.slice(0, 2)).toEqual([1, 2]);
-  expect(playerLevel(progress.xp).level).toBe(3);
+  const reached: number[] = [];
+  const play = (strokes: number) => {
+    earnXp(progress, { strokes, won: true });
+    reached.push(playerLevel(progress.xp).level);
+  };
+  for (const { levels, boss, timeScale } of SCENES.slice(0, 2)) {
+    for (const { id, entries } of levels) {
+      const waves = planLevel({ fresh: entries, review: earlierEntries(id), waves: 3, random: seededRandom(1) });
+      const { level } = simulate(waves, configFor('normal', timeScale), { secondsPerKey: 1.5 });
+      expect(level.status).toBe('won');
+      play(level.strokes);
+    }
+    if (boss) play(createBattle(boss.turns, configFor('normal')).maxStamina);
+  }
+  const gamesTo = (level: number) => reached.findIndex((l) => l >= level) + 1;
+  expect(gamesTo(2)).toBe(2);
+  expect(gamesTo(3)).toBeGreaterThanOrEqual(4);
+  expect(gamesTo(3)).toBeLessThanOrEqual(6);
+  expect(gamesTo(4)).toBeGreaterThan(6);
 });

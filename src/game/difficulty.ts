@@ -10,6 +10,12 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; speed: string; con
   hell: { name: '地獄', speed: '落得快', config: { ...NORMAL, hearts: 3, timeScale: 0.7, restartOnMiss: true } },
 };
 
+/** 場景的節奏以時間倍數疊加在難度上，不影響其他場景。 */
+export function configFor(difficulty: Difficulty, timeScale = 1): LevelConfig {
+  const { config } = DIFFICULTIES[difficulty];
+  return timeScale === 1 ? config : { ...config, timeScale: config.timeScale * timeScale };
+}
+
 export interface DifficultyChoice {
   readonly current: Difficulty;
   select(difficulty: Difficulty): void;

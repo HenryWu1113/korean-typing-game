@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { strokeFor } from '../hangul/layout';
+import { decompose } from '../hangul/syllable';
 import { expectedSymbol, press, startTyping } from '../typing/session';
-import { earlierEntries, SCENES } from './scenes';
+import { earlierEntries, reviewEntries, SCENES } from './scenes';
 
 const LEVELS = SCENES.flatMap((scene) => scene.levels);
 const ENTRIES = LEVELS.flatMap((level) => level.entries);
@@ -65,6 +66,55 @@ it('關卡與詞條的 id、詞條的韓文都沒有重複', () => {
   }
 });
 
+describe('校門口小吃攤（新手場景）', () => {
+  const levels = SCENES[0]!.levels;
+  const syllables = (korean: string) => [...korean].map((char) => decompose(char)!);
+  const isDouble = (korean: string) => syllables(korean).some((s) => 'ㄲㄸㅃㅆㅉ'.includes(s.initial));
+  const isCompoundVowel = (korean: string) => syllables(korean).some((s) => 'ㅘㅙㅚㅝㅞㅟㅢ'.includes(s.medial));
+  const hasFinal = (korean: string) => syllables(korean).some((s) => s.final !== '');
+  const usesShift = (korean: string) => startTyping(korean).steps.some((step) => strokeFor(step.symbol).shift);
+  const words = levels.map((level) => level.entries.map((entry) => entry.korean));
+
+  it('是第一個場景，之後才是便利商店；id 不可更改，否則玩家會失去進度', () => {
+    expect(SCENES.slice(0, 2).map((scene) => scene.id)).toEqual(['snack-stall', 'convenience-store']);
+    expect(levels.map((l) => l.id)).toEqual([1, 2, 3, 4].map((n) => `snack-stall-${n}`));
+  });
+
+  it('共 25 個辭典收錄的短單字，沒有句子', () => {
+    expect(words.flat()).toHaveLength(25);
+    for (const entry of levels.flatMap((l) => l.entries)) {
+      expect(entry).toMatchObject({ kind: '單字', checked: '辭典' });
+      expect(entry.korean.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('每關開始前都有重點說明', () => {
+    for (const level of levels) expect(level.focus).toBeTruthy();
+  });
+
+  it.each(words[0]!)('第 1 關只有單純的子音＋母音：%s', (korean) => {
+    expect([hasFinal(korean), isDouble(korean), isCompoundVowel(korean), usesShift(korean)]).toEqual([false, false, false, false]);
+  });
+
+  it.each(words[1]!)('第 2 關都有終聲，但還沒有雙子音與複合母音：%s', (korean) => {
+    expect([hasFinal(korean), isDouble(korean), isCompoundVowel(korean), usesShift(korean)]).toEqual([true, false, false, false]);
+    // 複合終聲要連按兩鍵，新手場景不教。
+    for (const { final } of syllables(korean)) expect('ㄳㄵㄶㄺㄻㄼㄽㄾㄿㅀㅄ'.includes(final) && final !== '').toBe(false);
+  });
+
+  it.each(words[2]!)('第 3 關都有雙子音或複合母音：%s', (korean) => {
+    expect(isDouble(korean) || isCompoundVowel(korean)).toBe(true);
+  });
+
+  it('第 3 關兩種都練得到，第 4 關混合前三關的重點', () => {
+    expect(words[2]!.filter(isDouble).length).toBeGreaterThanOrEqual(3);
+    expect(words[2]!.filter(isCompoundVowel).length).toBeGreaterThanOrEqual(3);
+    const mixed = words[3]!;
+    for (const lesson of [hasFinal, isDouble, isCompoundVowel]) expect(mixed.some(lesson)).toBe(true);
+    expect(mixed.some((korean) => !hasFinal(korean) && !isDouble(korean) && !isCompoundVowel(korean))).toBe(true);
+  });
+});
+
 describe('便利商店', () => {
   const levels = SCENES.find((scene) => scene.id === 'convenience-store')!.levels;
   const sentences = levels.map((level) => level.entries.filter((e) => e.kind === '句子'));
@@ -94,4 +144,11 @@ describe('便利商店', () => {
 it('複習的來源是之前關卡的詞條', () => {
   expect(earlierEntries(LEVELS[0]!.id)).toEqual([]);
   expect(earlierEntries(LEVELS[2]!.id)).toEqual([...LEVELS[0]!.entries, ...LEVELS[1]!.entries]);
+});
+
+it('只複習過關的關卡，直接從便利商店玩起的人不會遇到沒學過的單字', () => {
+  const [stall, store] = SCENES;
+  expect(reviewEntries(store!.levels[1]!.id, [store!.levels[0]!.id])).toEqual(store!.levels[0]!.entries);
+  const all = LEVELS.map((level) => level.id);
+  expect(reviewEntries(stall!.levels[1]!.id, all)).toEqual(stall!.levels[0]!.entries);
 });
