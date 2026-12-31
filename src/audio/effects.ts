@@ -1,5 +1,5 @@
 /** 以 Web Audio 即時產生的音效，不需要音檔。 */
-export type EffectName = 'hit' | 'miss' | 'cleared' | 'landed' | 'blocked' | 'blasted' | 'chosen' | 'warning' | 'won' | 'lost';
+export type EffectName = 'hit' | 'miss' | 'cleared' | 'landed' | 'blocked' | 'blasted' | 'chosen' | 'frozen' | 'levelUp' | 'warning' | 'won' | 'lost';
 
 const VOLUME = 0.22;
 /** 五聲音階，連擊越高音越高，怎麼按都和諧。 */
@@ -30,6 +30,11 @@ function notesFor(name: EffectName, combo: number): Note[] {
       return [{ at: 0.08, from: 420, to: 60, length: 0.28, type: 'sawtooth', gain: 0.45 }];
     case 'chosen':
       return [659, 988, 1319].map((from, i) => ({ at: i * 0.07, from, length: 0.22, type: 'triangle' }));
+    case 'frozen':
+      return [2093, 1568, 1175].map((from, i) => ({ at: i * 0.06, from, length: 0.3, type: 'sine', gain: 0.7 }));
+    // 等過關或失敗的音效播完才接著響。
+    case 'levelUp':
+      return [784, 988, 1175, 1568, 1976].map((from, i) => ({ at: 0.95 + i * 0.09, from, length: 0.32, type: 'triangle' }));
     case 'warning':
       return [{ from: 988, length: 0.07, type: 'square', gain: 0.3 }];
     case 'won':

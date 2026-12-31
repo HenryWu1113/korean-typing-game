@@ -2,6 +2,8 @@ import type { StageChange } from '../progress/tracker';
 import { expectedSymbol, viewChars, viewTyped, type CharView } from '../typing/session';
 import { heartIcons, keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
+import { xpView } from '../ui/xp';
+import type { XpGain } from '../progress/player-level';
 import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
 import { isKoreanHidden, lockedEntry, lowestEntry, type FallingEntry, type Level, type LevelEvent } from './level';
 
@@ -14,7 +16,7 @@ export interface PlayHint {
 export const playShell = () => `
   <div class="play">
     <header class="hud"></header>
-    <section class="field" aria-label="落下的詞條"><div class="words"></div></section>
+    <section class="field" aria-label="落下的詞條"><div class="words"></div><div class="frost">❄️ 冰凍中<span><i></i></span></div></section>
     <p class="message" role="status"></p>
     <div class="keys"></div>
     <div class="overlay" hidden></div>
@@ -53,7 +55,7 @@ export function choiceView({ wave, offers, powerUps }: Level): string {
         <kbd>${i + 1}</kbd>
         <span class="icon" aria-hidden="true">${icon}</span>
         <b>${name}</b>
-        <span>${powerUps[kind] > 0 ? again : first}</span>
+        <span>${(powerUps[kind] > 0 && again) || first}</span>
       </button>`;
   });
   return `
@@ -130,7 +132,7 @@ function missMessage(miss: NonNullable<PlayHint['miss']>, locked: FallingEntry |
 }
 
 export const clearedNote = ({ points, bonus, item }: Extract<LevelEvent, { kind: 'cleared' }>): string => {
-  const reasons = [isKoreanHidden(item) ? '只看中文 ×2' : '', bonus > 0 ? `連擊加分 ${bonus}` : ''].filter(Boolean);
+  const reasons = [isKoreanHidden(item) ? '只看中文 ×2' : '', bonus > 0 ? `連擊加分 ${bonus}` : '', item.typing.autoFilled ? '自動終聲' : ''].filter(Boolean);
   return `+${points}${reasons.length ? `（${reasons.join('、')}）` : ''}`;
 };
 
@@ -166,10 +168,11 @@ export interface ResultContext {
   levelName: string;
   difficultyName: string;
   notes: string[];
+  xp: XpGain | null;
   hasNext: boolean;
 }
 
-export function resultView(level: Level, { levelName, difficultyName, notes, hasNext }: ResultContext): string {
+export function resultView(level: Level, { levelName, difficultyName, notes, xp, hasNext }: ResultContext): string {
   const won = level.status === 'won';
   const toNext = won && hasNext;
   const missed = [...new Map(level.landed.map((e) => [e.korean, e])).values()];
@@ -178,11 +181,12 @@ export function resultView(level: Level, { levelName, difficultyName, notes, has
       <h1>${won ? '過關！' : '愛心用完了'}</h1>
       <p>${levelName}</p>
       ${won ? notes.map((note) => `<p class="note">${note}</p>`).join('') : ''}
+      ${xp ? xpView(xp) : ''}
       <dl>
         <div><dt>難度</dt><dd>${difficultyName}</dd></div>
         <div><dt>分數</dt><dd>${level.score}</dd></div>
         <div><dt>打完</dt><dd>${level.cleared} 個</dd></div>
-        ${level.blasted ? `<div><dt>連鎖炸掉</dt><dd>${level.blasted} 個</dd></div>` : ''}
+        ${level.blasted ? `<div><dt>強化消除</dt><dd>${level.blasted} 個</dd></div>` : ''}
         <div><dt>最高連擊</dt><dd>${level.bestCombo}</dd></div>
         <div><dt>打錯</dt><dd>${level.mistakes} 次</dd></div>
       </dl>

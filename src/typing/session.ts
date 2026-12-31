@@ -28,6 +28,8 @@ export interface TypingSession {
   readonly steps: readonly Step[];
   readonly done: number;
   readonly mistakes: number;
+  /** 曾經自動填入終聲。 */
+  readonly autoFilled: boolean;
 }
 
 export type PressResult =
@@ -74,7 +76,7 @@ export function startTyping(text: string): TypingSession {
     }
   });
   if (steps.length === 0) throw new Error('詞條沒有可輸入的內容');
-  return { chars, steps, done: 0, mistakes: 0 };
+  return { chars, steps, done: 0, mistakes: 0, autoFilled: false };
 }
 
 export function expectedSymbol(session: TypingSession): string | null {
@@ -99,6 +101,18 @@ export function press(
   }
   const next = { ...session, done: session.done + 1 };
   return { session: next, result: { kind: next.done === next.steps.length ? 'complete' : 'hit' } };
+}
+
+/** 剛打完中聲時，填入該音節的整個終聲；其他時候或沒有終聲則不變。 */
+export function fillFinal(session: TypingSession): TypingSession {
+  const next = session.steps[session.done];
+  const char = next && session.chars[next.charIndex]!;
+  const final = char?.slots.find(({ role }) => role === 'final');
+  if (!char || !final) return session;
+  const finalStart = char.start + char.slots.reduce((sum, slot) => sum + (slot === final ? 0 : slot.parts.length), 0);
+  return session.done === finalStart
+    ? { ...session, done: session.done + final.parts.length, autoFilled: true }
+    : session;
 }
 
 export function viewChars({ chars, steps, done }: TypingSession): CharView[] {

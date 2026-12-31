@@ -3,6 +3,7 @@ import { earlierEntries, SCENES, type BossContent, type LevelContent } from '../
 import { startLevel, type StageRun } from '../game';
 import { planLevel } from '../game/plan';
 import { localDate, reviewOrder } from '../progress/mastery';
+import { earnXp, playerLevel, powerUpsAt } from '../progress/player-level';
 import type { ProgressProblem, ProgressStore } from '../progress/store';
 import { masteryOf, trackMastery } from '../progress/tracker';
 import { levelStatus, nextLevelId } from '../progress/unlock';
@@ -14,7 +15,7 @@ const WAVES = 3;
 
 const PROBLEM_TEXT: Record<ProgressProblem, string> = {
   corrupt: '之前的遊玩紀錄有損壞，讀不到的部分要重新開始。遊戲照常進行。',
-  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄與熟練度會消失。遊戲照常進行。',
+  unavailable: '這個瀏覽器無法儲存進度，關掉頁面後過關紀錄、熟練度與經驗值會消失。遊戲照常進行。',
 };
 
 interface Stage {
@@ -36,6 +37,7 @@ const levelStage = ({ id, entries }: LevelContent, title: string): Stage => ({
           waves: WAVES,
           random: Math.random,
         }),
+      powerUps: () => powerUpsAt(playerLevel(progress.xp).level),
       mastery: trackMastery(progress, id, () => localDate(new Date())),
     }),
 });
@@ -61,6 +63,7 @@ export const startLevelSelect: StartMode = (root, context) => {
     scenes: SCENES,
     statusOf: (id) => levelStatus(SCENES, progress.cleared, id),
     suggested,
+    playerLevel: playerLevel(progress.xp),
     notice: progress.problem && PROBLEM_TEXT[progress.problem],
   });
   bindDifficultyPicker(root, difficulty);
@@ -88,6 +91,7 @@ function play(context: ModeContext, id: string): void {
   const next = STAGES[index + 1];
   const run: StageRun = {
     name: stage.title,
+    earnXp: (played) => earnXp(progress, played),
     onWon() {
       const unlocks = next && levelStatus(SCENES, progress.cleared, next.id) === 'locked';
       progress.markCleared(id);

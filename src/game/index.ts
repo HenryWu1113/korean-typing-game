@@ -15,6 +15,7 @@ import {
   type Outcome,
 } from './level';
 import type { MasteryTracker, StageChange } from '../progress/tracker';
+import type { Played, XpGain } from '../progress/player-level';
 import type { PowerUp } from './power-ups';
 import { choiceView, clearedNote, hud, keys, message, pausedView, playShell, resultView, stageNote, words, type PlayHint } from './view';
 
@@ -36,6 +37,10 @@ export interface LevelRun {
   planWaves(): Entry[][];
   /** 決定各詞條的提示階段，並在事件發生當下記錄熟練度。 */
   mastery: MasteryTracker;
+  /** 目前可能出現在三選一的強化。 */
+  powerUps(): PowerUp[];
+  /** 過關或失敗時呼叫一次，當下就存檔。 */
+  earnXp(played: Played): XpGain;
   /** 過關時呼叫一次，回傳結果畫面要補充的話。 */
   onWon(): string[];
   /** 過關後接著玩的下一關；沒有時為 null。 */
@@ -44,7 +49,7 @@ export interface LevelRun {
 }
 
 /** Boss 戰與關卡共用的部分。Boss 戰不記錄熟練度。 */
-export type StageRun = Omit<LevelRun, 'planWaves' | 'mastery'>;
+export type StageRun = Omit<LevelRun, 'planWaves' | 'mastery' | 'powerUps'>;
 
 export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
   const { name: difficultyName, config } = DIFFICULTIES[difficulty.current];
@@ -56,13 +61,16 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
 
   const newLevel = () => {
     const waves = run.planWaves();
-    return createLevel(waves, config, Math.floor(Math.random() * 2 ** 31), run.mastery.stagesOf(waves.flat()));
+    return createLevel(waves, config, Math.floor(Math.random() * 2 ** 31), run.mastery.stagesOf(waves.flat()), run.powerUps());
   };
 
   let level: Level = newLevel();
   let wonNotes: string[] = [];
+  let xp: XpGain | null = null;
   let hint: PlayHint = { ...NO_HINT, shiftHeld: false };
   let paused = false;
+  /** 這次冰凍總共幾秒。 */
+  let frozenFor = 1;
   let choosableAt = 0;
   let frame = 0;
   let previous = 0;
@@ -71,6 +79,7 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     const ended = level.status !== next.status;
     level = next;
     if (ended && level.status === 'won') wonNotes = run.onWon();
+    if (ended && level.status !== 'choosing') xp = run.earnXp({ strokes: level.strokes, won: level.status === 'won' });
     let blastFrom: Point = { x: 0, y: 0 };
     for (const event of events) {
       const change = run.mastery.record(event);
@@ -85,8 +94,9 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
         sound.speak(event.item.entry.korean);
       }
       if (event.kind === 'blasted') {
-        chainBeam(field, blastFrom, celebrate(event.item, `連鎖爆炸 +${event.points}`));
+        chainBeam(field, blastFrom, celebrate(event.item, `${event.by === 'crit' ? '暴擊' : '連鎖爆炸'} +${event.points}`));
       }
+      if (event.kind === 'frozen') frozenFor = event.seconds;
       if (event.kind === 'landed' && event.blocked) {
         shieldFlash(field);
         announce(field, '護盾擋下！');
@@ -100,7 +110,10 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     if (events.length > 0) draw();
     if (!ended) return;
     if (level.status === 'choosing') askPowerUp();
-    else sound.play(level.status === 'won' ? 'won' : 'lost');
+    else {
+      sound.play(level.status === 'won' ? 'won' : 'lost');
+      if (xp?.leveledUp) sound.play('levelUp');
+    }
   }
 
   function draw(): void {
@@ -113,15 +126,22 @@ export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, d
     place();
     onClick(root, '#pause', pause);
     if (level.status === 'won' || level.status === 'lost') {
-      showOverlay(resultView(level, { difficultyName, levelName: run.name, notes: wonNotes, hasNext: run.next !== null }));
+      showOverlay(resultView(level, { difficultyName, levelName: run.name, notes: wonNotes, xp, hasNext: run.next !== null }));
     }
   }
 
   function place(): void {
+    drawFrost();
     for (const item of level.falling) {
       const element = wordLayer.querySelector<HTMLElement>(`[data-id="${item.id}"]`);
       if (element) position(element, item);
     }
+  }
+
+  /** 冰凍期間地面結霜，並以縮短的橫條表示還剩多久。 */
+  function drawFrost(): void {
+    field.classList.toggle('frozen', level.frozen > 0);
+    part('.frost i').style.transform = `scaleX(${level.frozen / frozenFor})`;
   }
 
   /** 以卡片底部代表位置。鎖定後卡片變大也不會超出畫面。 */

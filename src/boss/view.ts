@@ -1,6 +1,8 @@
 import { tileGroups } from '../game/view';
 import { expectedSymbol, viewChars } from '../typing/session';
 import { heartIcons, keyboard, pressHint, symbolName, target } from '../ui/parts';
+import { xpView } from '../ui/xp';
+import type { XpGain } from '../progress/player-level';
 import { currentTurn, type BossBattle, type BossEvent, type BossLine } from './battle';
 
 export interface BossHint {
@@ -88,10 +90,11 @@ export interface BossResult {
   name: string;
   difficultyName: string;
   notes: string[];
+  xp: XpGain | null;
   hasNext: boolean;
 }
 
-export function resultView(battle: BossBattle, { name, difficultyName, notes, hasNext }: BossResult): string {
+export function resultView(battle: BossBattle, { name, difficultyName, notes, xp, hasNext }: BossResult): string {
   const won = battle.phase === 'won';
   const toNext = won && hasNext;
   const missed = [...new Set(battle.missed)];
@@ -100,6 +103,7 @@ export function resultView(battle: BossBattle, { name, difficultyName, notes, ha
       <h1>${won ? '對話成功，過關！' : '愛心用完了'}</h1>
       <p>${name}</p>
       ${won ? notes.map((note) => `<p class="note">${note}</p>`).join('') : ''}
+      ${xp ? xpView(xp) : ''}
       <dl>
         <div><dt>難度</dt><dd>${difficultyName}</dd></div>
         <div><dt>分數</dt><dd>${battle.score}</dd></div>

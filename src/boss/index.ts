@@ -1,5 +1,6 @@
 import type { BossContent } from '../content/scenes';
 import type { StageRun } from '../game';
+import type { XpGain } from '../progress/player-level';
 import { DIFFICULTIES } from '../game/difficulty';
 import { announce, announceCombo, burst, damageNumber, thud } from '../game/effects';
 import { pausedView } from '../game/view';
@@ -27,6 +28,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
 
   let battle: BossBattle = createBattle(boss.turns, config);
   let wonNotes: string[] = [];
+  let xp: XpGain | null = null;
   let hint: BossHint = { ...NO_HINT, shiftHeld: false };
   let paused = false;
   let endings: number[] = [];
@@ -88,6 +90,7 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
 
   function end(): void {
     const won = battle.phase === 'won';
+    xp = run.earnXp({ strokes: battle.maxStamina - battle.stamina, won });
     if (won) {
       wonNotes = run.onWon();
       announce(field, '耐力歸零！');
@@ -104,7 +107,8 @@ export const startBoss = (boss: BossContent, run: StageRun): StartMode => (root,
 
   function showResult(): void {
     cancelEndings();
-    showOverlay(resultView(battle, { name: run.name, difficultyName, notes: wonNotes, hasNext: run.next !== null }));
+    if (xp?.leveledUp) sound.play('levelUp');
+    showOverlay(resultView(battle, { name: run.name, difficultyName, notes: wonNotes, xp, hasNext: run.next !== null }));
   }
 
   function draw(): void {

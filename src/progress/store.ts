@@ -15,15 +15,19 @@ export interface ProgressStore {
   readonly cleared: readonly string[];
   /** 以詞條 id 記錄的熟練度；沒有紀錄代表還沒遇過。 */
   readonly mastery: Readonly<Record<string, Mastery>>;
+  /** 累積的經驗值，見 player-level.ts。 */
+  readonly xp: number;
   readonly problem: ProgressProblem | null;
   markCleared(levelId: string): void;
   setMastery(entryId: string, mastery: Mastery): void;
+  addXp(amount: number): void;
 }
 
 interface Saved {
   version: number;
   cleared: string[];
   mastery?: Record<string, Mastery>;
+  xp?: number;
   /** 不認得的欄位原樣留著，較新版本存的資料不會被舊版本弄丟。 */
   [field: string]: unknown;
 }
@@ -47,6 +51,9 @@ export function openProgress(storage: () => ProgressStorage = () => localStorage
     get mastery() {
       return saved.mastery ?? {};
     },
+    get xp() {
+      return saved.xp ?? 0;
+    },
     get problem() {
       return problem;
     },
@@ -55,6 +62,9 @@ export function openProgress(storage: () => ProgressStorage = () => localStorage
     },
     setMastery(entryId, mastery) {
       save({ mastery: { ...saved.mastery, [entryId]: mastery } });
+    },
+    addXp(amount) {
+      save({ xp: (saved.xp ?? 0) + amount });
     },
   };
 }
@@ -75,8 +85,11 @@ function read(storage: () => ProgressStorage): { saved: Saved; problem: Progress
   const cleared = list.filter((id): id is string => typeof id === 'string');
   const version = typeof data.version === 'number' ? Math.max(data.version, VERSION) : VERSION;
   const { mastery, intact: masteryIntact } = readMastery(data.mastery);
-  const intact = Array.isArray(data.cleared) && cleared.length === list.length && masteryIntact;
-  return { saved: { ...data, version, cleared, mastery }, problem: intact ? null : 'corrupt' };
+  const xp = Number.isSafeInteger(data.xp) && (data.xp as number) >= 0 ? (data.xp as number) : undefined;
+  // 這個欄位是後來才加的，沒有不算損壞。
+  const xpIntact = data.xp === undefined || xp !== undefined;
+  const intact = Array.isArray(data.cleared) && cleared.length === list.length && masteryIntact && xpIntact;
+  return { saved: { ...data, version, cleared, mastery, xp }, problem: intact ? null : 'corrupt' };
 }
 
 /** 逐筆讀取，損壞的只捨棄那一筆。這個欄位是後來才加的，沒有不算損壞。 */

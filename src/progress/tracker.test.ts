@@ -116,4 +116,29 @@ describe('關卡事件與熟練度', () => {
       expect(game.saved(BREAD)).toMatchObject({ stage: 2 });
     }
   });
+
+  it('靠自動終聲完成的不計次', () => {
+    const game = play([WATER, BREAD], { water: nearly });
+    game.level = { ...game.level, powerUps: { ...game.level.powerUps, autoFinal: 1 } };
+    game.wait(1);
+    game.type('an');
+    expect(game.level.cleared).toBe(1);
+    expect(game.saved(WATER)).toEqual(nearly);
+  });
+
+  it('被暴擊清除的詞條不計次，也不退階', () => {
+    const recalled: Mastery = { ...NEW_MASTERY, stage: 3 };
+    const waiting: Mastery = { ...NEW_MASTERY, stage: 2, progress: 1 };
+    const game = play([WATER, BREAD], { water: recalled, bread: waiting });
+    game.level = { ...game.level, powerUps: { ...game.level.powerUps, crit: 1 } };
+    // 第 3 階段的水多給了回想時間，麵包要等久一點才出現；先打一鍵避免顯示韓文。
+    game.wait(4);
+    game.type('a');
+    game.wait(3);
+    expect(game.level.falling).toHaveLength(2);
+    game.type('nf');
+    expect(game.level).toMatchObject({ cleared: 1, blasted: 1 });
+    expect(game.saved(BREAD)).toEqual(waiting);
+    expect(game.changes).toEqual([]);
+  });
 });

@@ -339,3 +339,23 @@ summary { cursor: pointer; }
   .boss > .keys { grid-area: 6 / 1; }
   .boss > .reply, .boss > .message, .boss > .keys { position: relative; }
 }
+
+/* 玩家等級與經驗值 */
+.player-level { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; }
+.player-level > span:last-child { color: var(--ghost); font-size: 0.9rem; }
+.xp-bar { width: 180px; height: 12px; border-radius: 6px; background: #d9dbd6; overflow: hidden; }
+.xp-bar i { display: block; height: 100%; background: var(--vowel); }
+.xp { display: grid; justify-items: center; gap: 4px; }
+.gained { color: var(--vowel); font-size: 1.2rem; }
+.level-up { margin-bottom: 4px; padding: 8px 22px; border-radius: 6px; background: var(--next); animation: level-up 0.5s 0.9s backwards; }
+.level-up h2 { margin: 0; font-size: 1.5rem; line-height: 1.4; }
+@keyframes level-up { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .level-up { animation: none; } }
+
+/* 冰凍：整個落下區變冷色，詞條加上冰藍外框，下緣顯示還剩多久。 */
+.frost { position: absolute; left: 50%; bottom: 10px; z-index: 3; display: none; align-items: center; gap: 12px; padding: 4px 18px; border-radius: 6px; background: #d5f3ff; color: var(--ink); font-size: 1.2rem; font-weight: 700; white-space: nowrap; transform: translateX(-50%); }
+.frost span { width: 140px; height: 12px; border-radius: 6px; background: #9fc6d6; overflow: hidden; }
+.frost i { display: block; height: 100%; background: #0b6fa0; transform-origin: 0 50%; }
+.field.frozen { border-bottom-color: #a6e4ff; background: linear-gradient(rgb(166 228 255 / 0.12), rgb(166 228 255 / 0.4)); }
+.field.frozen .frost { display: flex; }
+.field.frozen .word { border-color: #1b88bd; }

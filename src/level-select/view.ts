@@ -1,20 +1,24 @@
 import type { BossContent, LevelContent, SceneContent } from '../content/scenes';
+import type { PlayerLevel } from '../progress/player-level';
 import type { LevelStatus } from '../progress/unlock';
 import { difficultyPicker } from '../ui/difficulty-picker';
+import { playerLevelLine } from '../ui/xp';
 
 export interface LevelSelectScreen {
   scenes: readonly SceneContent[];
   statusOf(levelId: string): LevelStatus;
   /** 按 Enter 會開始的關卡。 */
   suggested: string;
+  playerLevel: PlayerLevel;
   notice: string | null;
 }
 
 const STATUS_TEXT: Record<LevelStatus, string> = { cleared: '✓ 已過關', open: '可挑戰', locked: '🔒 未解鎖' };
 
-export const levelSelectView = ({ scenes, statusOf, suggested, notice }: LevelSelectScreen) => `
+export const levelSelectView = ({ scenes, statusOf, suggested, playerLevel, notice }: LevelSelectScreen) => `
   <section class="sign panel level-select">
     <h1>選擇關卡</h1>
+    ${playerLevelLine(playerLevel)}
     ${notice ? `<p class="notice" role="status">${notice}</p>` : ''}
     ${scenes
       .map(

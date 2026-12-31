@@ -126,6 +126,39 @@ describe('熟練度存檔', () => {
   });
 });
 
+describe('經驗值存檔', () => {
+  const WATER: Mastery = { stage: 2, progress: 1, countedOn: '2027-01-04', countedLevels: ['a-1'], trouble: 3 };
+
+  it('舊存檔從 0 開始；累加後重新開啟仍在，並保留過關進度與熟練度', () => {
+    const storage = memory(JSON.stringify({ version: 1, cleared: ['a-1'], mastery: { water: WATER } }));
+    const first = openProgress(() => storage);
+    expect(first).toMatchObject({ xp: 0, problem: null });
+    first.addXp(100);
+    first.addXp(65);
+    expect(openProgress(() => storage)).toMatchObject({ xp: 165, cleared: ['a-1'], mastery: { water: WATER }, problem: null });
+  });
+
+  it.each(['"120"', '-5', '1.5', 'null', '[]', '1e400'])('損壞（%s）時從 0 開始並告知，但不弄丟其他進度', (broken) => {
+    const storage = memory(`{"version":1,"cleared":["a-1"],"mastery":{"water":${JSON.stringify(WATER)}},"xp":${broken}}`);
+    const progress = openProgress(() => storage);
+    expect(progress).toMatchObject({ xp: 0, cleared: ['a-1'], mastery: { water: WATER }, problem: 'corrupt' });
+    progress.addXp(20);
+    expect(openProgress(() => storage)).toMatchObject({ xp: 20, cleared: ['a-1'], mastery: { water: WATER }, problem: null });
+  });
+
+  it('其他進度損壞時不弄丟經驗值', () => {
+    expect(openProgress(() => memory('{"version":1,"cleared":5,"mastery":5,"xp":120}'))).toMatchObject({ xp: 120, problem: 'corrupt' });
+  });
+
+  it('無法存取時仍記得這次的經驗值', () => {
+    const progress = openProgress(() => {
+      throw new Error('SecurityError');
+    });
+    progress.addXp(20);
+    expect(progress.xp).toBe(20);
+  });
+});
+
 describe('解鎖', () => {
   const scenes = [{ levels: [{ id: 'a-1' }, { id: 'a-2' }] }, { levels: [{ id: 'b-1' }] }];
   const statuses = (...cleared: string[]) => ['a-1', 'a-2', 'b-1'].map((id) => levelStatus(scenes, cleared, id));
