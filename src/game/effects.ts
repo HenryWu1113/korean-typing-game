@@ -48,6 +48,21 @@ export function announce(field: HTMLElement, text: string): void {
   play(banner, frames, 1000);
 }
 
+/** Boss 戰中，減少的耐力從對方身上彈出。 */
+export function damageNumber(field: HTMLElement, damage: number, { x, y }: Point): void {
+  const number = add(field, 'damage', `−${damage}`, x, y);
+  const at = (dy: number, scale: number) => `translate(-50%, calc(-50% + ${dy}px)) scale(${scale})`;
+  const frames = reducedMotion.matches
+    ? [{ transform: at(0, 1), opacity: 1 }, { transform: at(0, 1), opacity: 0 }]
+    : [
+        { transform: at(0, 2.2), opacity: 0 },
+        { transform: at(0, 1), opacity: 1, offset: 0.15 },
+        { transform: at(-14, 1), opacity: 1, offset: 0.7 },
+        { transform: at(-50, 0.9), opacity: 0 },
+      ];
+  play(number, frames, 1300);
+}
+
 /** 詞條落地時，地面閃紅並震動。 */
 export function thud(field: HTMLElement): void {
   const red = { background: 'rgb(255 107 87 / 0.4)' };

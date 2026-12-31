@@ -1,9 +1,13 @@
-/** 關卡的解鎖順序：依場景清單由前往後，過了前一關才開放下一關。 */
+/** 解鎖順序：依場景清單由前往後，過了前一關才開放下一關；場景若有 Boss 戰，排在該場景的關卡之後。 */
 export type LevelStatus = 'cleared' | 'open' | 'locked';
 
-type Scenes = readonly { readonly levels: readonly { readonly id: string }[] }[];
+interface Stage {
+  readonly id: string;
+}
 
-const levelIds = (scenes: Scenes) => scenes.flatMap((scene) => scene.levels.map((level) => level.id));
+type Scenes = readonly { readonly levels: readonly Stage[]; readonly boss?: Stage }[];
+
+const levelIds = (scenes: Scenes) => scenes.flatMap(({ levels, boss }) => [...levels, ...(boss ? [boss] : [])].map(({ id }) => id));
 
 export function levelStatus(scenes: Scenes, cleared: readonly string[], id: string): LevelStatus {
   if (cleared.includes(id)) return 'cleared';

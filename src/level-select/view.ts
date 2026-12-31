@@ -1,4 +1,4 @@
-import type { LevelContent, SceneContent } from '../content/scenes';
+import type { BossContent, LevelContent, SceneContent } from '../content/scenes';
 import type { LevelStatus } from '../progress/unlock';
 import { difficultyPicker } from '../ui/difficulty-picker';
 
@@ -22,6 +22,7 @@ export const levelSelectView = ({ scenes, statusOf, suggested, notice }: LevelSe
       <h2>${scene.name}</h2>
       <ol class="levels">
         ${scene.levels.map((level, i) => levelCard(level, i + 1, statusOf(level.id), level.id === suggested)).join('')}
+        ${scene.boss ? bossCard(scene.boss, statusOf(scene.boss.id), scene.boss.id === suggested) : ''}
       </ol>`,
       )
       .join('')}
@@ -33,10 +34,23 @@ export const levelSelectView = ({ scenes, statusOf, suggested, notice }: LevelSe
 function levelCard({ id, name, entries }: LevelContent, number: number, status: LevelStatus, suggested: boolean): string {
   const sentences = entries.filter((entry) => entry.kind === '句子').length;
   const content = `${entries.length - sentences} 個單字${sentences ? `・${sentences} 句` : ''}`;
+  return card(id, status, suggested, { label: `第 ${number} 關`, name, content });
+}
+
+const bossCard = ({ id, opponent, turns }: BossContent, status: LevelStatus, suggested: boolean): string =>
+  card(id, status, suggested, { label: 'Boss 戰', name: `和${opponent}對話`, content: `在時限內回應 ${turns.length} 句話` }, 'boss-stage');
+
+function card(
+  id: string,
+  status: LevelStatus,
+  suggested: boolean,
+  { label, name, content }: { label: string; name: string; content: string },
+  className = '',
+): string {
   return `
-    <li>
+    <li class="${className}">
       <button type="button" class="level is-${status} ${suggested ? 'suggested' : ''}" data-level="${id}" ${status === 'locked' ? 'disabled' : ''}>
-        <small>第 ${number} 關</small>
+        <small>${label}</small>
         <b>${name}</b>
         <span>${content}</span>
         <span class="status">${STATUS_TEXT[status]}</span>

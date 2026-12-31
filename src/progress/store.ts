@@ -11,7 +11,7 @@ export type ProgressStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export type ProgressProblem = 'corrupt' | 'unavailable';
 
 export interface ProgressStore {
-  /** 已過關的關卡 id。 */
+  /** 已過關的關卡與 Boss 戰 id。 */
   readonly cleared: readonly string[];
   /** 以詞條 id 記錄的熟練度；沒有紀錄代表還沒遇過。 */
   readonly mastery: Readonly<Record<string, Mastery>>;

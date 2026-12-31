@@ -26,6 +26,39 @@ describe.each(ENTRIES)('$korean', (entry) => {
   });
 });
 
+const BOSSES = SCENES.flatMap((scene) => scene.boss ?? []);
+
+describe.each(BOSSES)('Boss 戰 $id', ({ turns, retry, closing }) => {
+  it('每句回應都能打完，且標示口吻、來源與核對狀態', () => {
+    for (const { reply } of turns) {
+      expect(startTyping(reply.korean).steps.length).toBeGreaterThan(0);
+      expect(reply.kind).toBe('句子');
+      expect(reply.register).not.toBeNull();
+      expect(reply.source.trim()).not.toBe('');
+      expect(reply.checked).toBe('未確認');
+    }
+  });
+
+  it('對方的每句話都附中文', () => {
+    for (const { korean, meaning } of [...turns.map((t) => t.line), retry, closing]) {
+      expect(korean).toMatch(/[가-힣]/);
+      expect(meaning.trim()).not.toBe('');
+    }
+  });
+
+  it('同一個 id 或同一句韓文，都是同一個詞條', () => {
+    const all = [...ENTRIES, ...turns.map((t) => t.reply)];
+    const unique = new Set(all).size;
+    expect(new Set(all.map((e) => e.id)).size).toBe(unique);
+    expect(new Set(all.map((e) => e.korean)).size).toBe(unique);
+  });
+});
+
+it('Boss 戰與關卡的 id 沒有重複', () => {
+  const ids = [...LEVELS, ...BOSSES].map((stage) => stage.id);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 it('關卡與詞條的 id、詞條的韓文都沒有重複', () => {
   for (const values of [LEVELS.map((l) => l.id), ENTRIES.map((e) => e.id), ENTRIES.map((e) => e.korean)]) {
     expect(new Set(values).size).toBe(values.length);
@@ -38,6 +71,12 @@ describe('便利商店', () => {
 
   it('關卡的 id 不可更改，否則玩家會失去進度', () => {
     expect(levels.map((l) => l.id)).toEqual([1, 2, 3, 4].map((n) => `convenience-store-${n}`));
+  });
+
+  it('Boss 戰的 id 不可更改，對話共 6–8 句', () => {
+    const { boss } = SCENES.find((scene) => scene.id === 'convenience-store')!;
+    expect(boss!.id).toBe('convenience-store-boss');
+    expect([6, 7, 8]).toContain(boss!.turns.length);
   });
 
   it('每關約 9 個新詞條，共 27 個單字、8 句句子', () => {
