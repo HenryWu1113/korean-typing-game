@@ -31,7 +31,10 @@ export const levelSelectView = ({ scenes, statusOf, suggested, playerLevel, noti
       )
       .join('')}
     ${difficultyPicker()}
-    <div class="actions"><button type="button" class="secondary" id="home">回到首頁</button></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="collection">單字圖鑑</button>
+      <button type="button" class="secondary" id="home">回到首頁</button>
+    </div>
     <p class="tip">按 Enter 玩黃色框的關卡，或用滑鼠選</p>
   </section>`;
 
