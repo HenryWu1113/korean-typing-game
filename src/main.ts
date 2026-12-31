@@ -1,82 +1,43 @@
 import './style.css';
-import { DEMO_ENTRIES } from './demo-entries';
-import type { Stroke } from './hangul/layout';
+import { startGame } from './game';
+import { startPractice } from './practice';
 import { listenKeyboard } from './typing/keyboard';
-import { expectedSymbol, press, startTyping, viewChars, type PressResult } from './typing/session';
-import { render } from './view';
+import { onClick, type Mode, type StartMode } from './ui/mode';
 
-const COMPLETE_PAUSE_MS = 900;
 const root = document.querySelector<HTMLElement>('#app')!;
+let mode: Mode | null = null;
 
-let index = 0;
-let session = startTyping(DEMO_ENTRIES[0]!.korean);
-let last: PressResult | null = null;
-let lastCode: string | null = null;
-let shiftHeld = false;
-let totalMistakes = 0;
-let advanceTimer: number | undefined;
-
-const isFinished = () => index >= DEMO_ENTRIES.length;
-
-function draw(): void {
-  render(root, {
-    entry: DEMO_ENTRIES[Math.min(index, DEMO_ENTRIES.length - 1)]!,
-    position: index + 1,
-    total: DEMO_ENTRIES.length,
-    chars: viewChars(session),
-    expected: expectedSymbol(session),
-    last,
-    lastCode,
-    shiftHeld,
-    finished: isFinished() ? { mistakes: totalMistakes } : null,
-  });
-  document.querySelector('#restart')?.addEventListener('click', restart);
+function open(start: StartMode): void {
+  mode?.stop();
+  mode = start(root, home);
 }
 
-function open(next: number): void {
-  clearTimeout(advanceTimer);
-  advanceTimer = undefined;
-  index = next;
-  last = null;
-  lastCode = null;
-  if (!isFinished()) session = startTyping(DEMO_ENTRIES[index]!.korean);
-  draw();
-}
-
-function restart(): void {
-  totalMistakes = 0;
-  open(0);
-}
-
-function onStroke(stroke: Stroke): boolean {
-  if (isFinished()) {
-    if (stroke.code !== 'Enter') return false;
-    restart();
-    return true;
-  }
-  let outcome = press(session, stroke);
-  // 打完後的停頓期間繼續打字，就直接進入下一個詞條，不漏掉這一鍵。
-  if (advanceTimer !== undefined && /^Key|^Space$/.test(stroke.code)) {
-    open(index + 1);
-    if (isFinished()) return true;
-    outcome = press(session, stroke);
-  }
-  if (outcome.result.kind === 'ignored') return false;
-  session = outcome.session;
-  last = outcome.result;
-  lastCode = stroke.code;
-  if (last.kind === 'miss') totalMistakes += 1;
-  if (last.kind === 'complete') advanceTimer = window.setTimeout(() => open(index + 1), COMPLETE_PAUSE_MS);
-  draw();
-  return true;
+function home(): void {
+  mode?.stop();
+  mode = null;
+  root.innerHTML = `
+    <section class="sign panel">
+      <h1>韓文打字遊戲</h1>
+      <p>單字會從上面落下來，在落地前打完它。<br />不用切換輸入法，照著亮起來的鍵按就好。</p>
+      <div class="actions">
+        <button type="button" id="play">開始玩</button>
+        <button type="button" class="secondary" id="practice">先練習組字</button>
+      </div>
+      <p class="tip">按 Enter 開始玩</p>
+    </section>`;
+  onClick(root, '#play', () => open(startGame));
+  onClick(root, '#practice', () => open(startPractice));
 }
 
 listenKeyboard({
-  onStroke,
-  onShift: (held) => {
-    if (held === shiftHeld) return;
-    shiftHeld = held;
-    if (!isFinished()) draw();
+  onStroke(stroke) {
+    // 用 Tab 選了按鈕時，Enter 交給該按鈕處理。
+    if (stroke.code === 'Enter' && document.activeElement instanceof HTMLButtonElement) return false;
+    if (mode) return mode.onStroke(stroke);
+    if (stroke.code !== 'Enter') return false;
+    open(startGame);
+    return true;
   },
+  onShift: (held) => mode?.onShift(held),
 });
-draw();
+home();

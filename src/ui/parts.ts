@@ -1,44 +1,26 @@
-import { ROWS, SPACE, strokeFor, type KeyDef } from './hangul/layout';
-import type { CharView, PressResult, SlotRole } from './typing/session';
-import type { DemoEntry } from './demo-entries';
+import { ROWS, SPACE, strokeFor, type KeyDef } from '../hangul/layout';
+import type { CharView, SlotRole } from '../typing/session';
 
 const ROLE_LABEL: Record<SlotRole, string> = { initial: '初聲', medial: '中聲', final: '終聲' };
 const LEFT_HAND = new Set([...'QWERTASDFGZXCV'].map((l) => `Key${l}`));
 
-export interface Screen {
-  entry: DemoEntry;
-  position: number;
-  total: number;
-  chars: CharView[];
+export interface KeyboardHint {
   expected: string | null;
-  last: PressResult | null;
-  lastCode: string | null;
+  wrongCode: string | null;
   shiftHeld: boolean;
-  finished: { mistakes: number } | null;
 }
 
-export function render(root: HTMLElement, screen: Screen): void {
-  root.innerHTML = screen.finished ? finishedView(screen.finished.mistakes) : typingView(screen);
+export const symbolName = (symbol: string) => (symbol === SPACE ? '空格' : symbol);
+
+export const target = (chars: CharView[]) =>
+  `<p class="target" lang="ko">${chars.map((c) => `<span class="${c.status}">${c.text}</span>`).join('')}</p>`;
+
+export function pressHint(expected: string): string {
+  if (expected === SPACE) return '按空白鍵';
+  return `${strokeFor(expected).shift ? '按住 Shift，再按' : '按'} ${expected}`;
 }
 
-const name = (symbol: string) => (symbol === SPACE ? '空格' : symbol);
-
-function typingView(s: Screen): string {
-  return `
-    <header>
-      <span>${s.position} / ${s.total}</span>
-      <span>${s.entry.focus}</span>
-    </header>
-    <section class="sign">
-      <p class="meaning">${s.entry.meaning}</p>
-      <p class="target" lang="ko">${s.chars.map((c) => `<span class="${c.status}">${c.text}</span>`).join('')}</p>
-      <div class="tiles" lang="ko">${s.chars.map((c) => tile(c, s.last?.kind === 'miss')).join('')}</div>
-    </section>
-    <p class="message ${s.last?.kind ?? ''}" role="status">${message(s)}</p>
-    ${keyboard(s)}`;
-}
-
-function tile(char: CharView, missed: boolean): string {
+export function tile(char: CharView, missed: boolean): string {
   const shake = missed && char.status === 'current' ? 'missed' : '';
   if (char.kind === 'auto') return `<div class="mark">${char.composed}</div>`;
   if (char.kind === 'space') return `<div class="space ${char.status} ${shake}">空格</div>`;
@@ -54,18 +36,9 @@ function tile(char: CharView, missed: boolean): string {
     </div>`;
 }
 
-function message(s: Screen): string {
-  if (s.last?.kind === 'complete') return '完成！';
-  const expected = s.expected;
-  if (expected === null) return '';
-  const hint = expected === SPACE ? '按空白鍵' : `${strokeFor(expected).shift ? '按住 Shift，再按' : '按'} ${expected}`;
-  if (s.last?.kind !== 'miss') return hint;
-  return `你按了 ${name(s.last.pressed)}，這裡要${hint}`;
-}
-
-function keyboard(s: Screen): string {
+export function keyboard(s: KeyboardHint): string {
   const next = s.expected === null ? null : strokeFor(s.expected);
-  const wrong = s.last?.kind === 'miss' ? s.lastCode : null;
+  const wrong = s.wrongCode;
   const state = (code: string) => `${next?.code === code ? 'next' : ''} ${wrong === code ? 'wrong' : ''}`;
   const key = (k: KeyDef) => {
     const showShifted = Boolean(k.shifted) && (s.shiftHeld || (next?.code === k.code && next.shift));
@@ -83,14 +56,4 @@ function keyboard(s: Screen): string {
   });
   return `<div class="keyboard" aria-hidden="true">${rows.join('')}
     <div class="row"><div class="key spacebar ${state('Space')}">空格</div></div></div>`;
-}
-
-function finishedView(mistakes: number): string {
-  return `
-    <section class="sign finished">
-      <h1>全部打完了</h1>
-      <p>${mistakes === 0 ? '一次都沒打錯。' : `一共打錯 ${mistakes} 次。`}</p>
-      <button type="button" id="restart">再打一次</button>
-      <p class="tip">也可以按 Enter</p>
-    </section>`;
 }

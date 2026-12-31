@@ -1,11 +1,11 @@
-/** 組字練習用的示範詞條，正式內容見 ticket 04。 */
-export interface DemoEntry {
+/** 組字練習的詞條，由簡到難各示範一種組合。 */
+export interface PracticeEntry {
   korean: string;
   meaning: string;
   focus: string;
 }
 
-export const DEMO_ENTRIES: DemoEntry[] = [
+export const PRACTICE_ENTRIES: PracticeEntry[] = [
   { korean: '우유', meaning: '牛奶', focus: '子音＋母音' },
   { korean: '물', meaning: '水', focus: '加上終聲' },
   { korean: '빵', meaning: '麵包', focus: '雙子音，要按住 Shift' },

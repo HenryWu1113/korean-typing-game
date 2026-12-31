@@ -28,7 +28,7 @@ p, h1, ol { margin: 0; padding: 0; }
   justify-content: center;
   gap: 18px;
 }
-header { display: flex; gap: 16px; color: var(--muted); }
+header { display: flex; align-items: center; gap: 16px; color: var(--muted); }
 
 .sign {
   background: var(--sign);
@@ -100,9 +100,17 @@ header { display: flex; gap: 16px; color: var(--muted); }
 .key.wrong { background: var(--wrong); color: var(--ink); }
 .key.wrong small { color: var(--ink); }
 
-.finished { display: grid; gap: 12px; justify-items: center; padding: 48px 24px; }
-button { font: inherit; font-weight: 700; padding: 10px 24px; border: 0; border-radius: 6px; background: var(--ink); color: var(--sign); cursor: pointer; }
+.panel { display: grid; gap: 14px; justify-items: center; padding: 40px 32px; line-height: 1.7; }
+.panel h1 { font-size: 1.9rem; line-height: 1.3; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+button { font: inherit; font-weight: 700; padding: 10px 24px; border: 2px solid var(--ink); border-radius: 6px; background: var(--ink); color: var(--sign); cursor: pointer; }
+button.secondary { background: transparent; color: var(--ink); }
+button.quiet { margin-left: auto; padding: 2px 10px; border: 1px solid var(--muted); background: transparent; color: var(--pale); font-weight: 400; font-size: 0.9rem; }
 button:focus-visible { outline: 3px solid var(--next); outline-offset: 2px; }
+dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin: 0; }
+dt { color: var(--ghost); font-size: 0.9rem; }
+dd { margin: 0; font-size: 1.4rem; font-weight: 700; }
+.missed-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
 .tip { color: var(--ghost); font-size: 0.9rem; }
 
 @media (prefers-reduced-motion: reduce) { .missed { animation: none; } }
@@ -121,3 +129,32 @@ button:focus-visible { outline: 3px solid var(--next); outline-offset: 2px; }
   .keyboard, .row { gap: 5px; }
   .key { height: 42px; }
 }
+
+/* 落下玩法 */
+#app:has(.play) { max-width: 1080px; padding: 12px 16px; }
+.play { height: calc(100vh - 24px); min-height: 520px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.hud b { color: var(--pale); font-size: 1.15rem; }
+.hearts { color: var(--wrong); font-size: 1.3rem; letter-spacing: 2px; }
+.hearts i { color: #3b5262; font-style: normal; }
+.field { flex: 1; min-height: 0; position: relative; overflow: hidden; border-bottom: 6px solid var(--consonant); }
+.word, .cleared { position: absolute; top: 0; left: 0; will-change: transform; }
+.word { background: var(--sign); color: var(--ink); border-radius: 6px; padding: 4px 14px 7px; text-align: center; white-space: nowrap; }
+.word .target { font-size: 1.9rem; line-height: 1.3; }
+.word:not(.locked) .target span { color: var(--ink); border: 0; }
+.word .meaning { font-size: 1rem; }
+.word.locked { z-index: 2; outline: 4px solid var(--next); }
+.word .tiles { flex-wrap: nowrap; gap: 5px; margin-top: 4px; }
+.word .tile { min-width: 0; padding: 0 5px 3px; }
+.word .tile ol { gap: 3px; }
+.word .composed { font-size: 1.9rem; }
+.word .parts b { font-size: 1rem; min-width: 1.6em; }
+.cleared { z-index: 3; color: var(--next); font-size: 1.2rem; white-space: nowrap; animation: fade 0.9s forwards; }
+.cleared b { font-size: 1.7rem; }
+.cleared small { margin-left: 8px; }
+@keyframes fade { 60% { opacity: 1; } to { opacity: 0; } }
+.field.hurt { animation: hurt 0.4s; }
+@keyframes hurt { from { background: rgb(255 107 87 / 0.35); } }
+.play .key { height: 42px; }
+.play .keyboard, .play .row { gap: 5px; }
+.overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(20 35 46 / 0.86); }
+.overlay[hidden] { display: none; }
