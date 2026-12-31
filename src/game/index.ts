@@ -1,4 +1,3 @@
-import { CONVENIENCE_STORE } from '../content/convenience-store';
 import { onClick, type StartMode } from '../ui/mode';
 import { bindSoundToggles } from '../ui/sound-toggles';
 import { DIFFICULTIES } from './difficulty';
@@ -7,12 +6,11 @@ import {
   choosePowerUp,
   createLevel,
   releaseLock,
-  splitWaves,
   strike,
   tick,
+  type Entry,
   type FallingEntry,
   type Level,
-  type LevelConfig,
   type Outcome,
 } from './level';
 import type { PowerUp } from './power-ups';
@@ -21,13 +19,24 @@ import { choiceView, hud, keys, message, pausedView, playShell, resultView, word
 /** 單一影格最多推進的秒數，避免卡頓後詞條瞬間落地。 */
 const MAX_FRAME_SECONDS = 0.1;
 const CLEARED_MS = 900;
-const WAVES = 3;
 /** 玩家可能還在打字，選擇畫面出現後隔這麼久才接受選擇。 */
 const CHOICE_GUARD_MS = 1000;
 
 const NO_HINT = { miss: null, wrongCode: null };
 
-export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) => {
+/** 要玩的關卡，以及它與選關畫面、進度之間的關係。 */
+export interface LevelRun {
+  name: string;
+  /** 每次開始或重玩時重新安排詞條。 */
+  planWaves(): Entry[][];
+  /** 過關時呼叫一次，回傳結果畫面要補充的話。 */
+  onWon(): string[];
+  /** 過關後接著玩的下一關；沒有時為 null。 */
+  next: (() => void) | null;
+  leave(): void;
+}
+
+export const startLevel = (run: LevelRun): StartMode => (root, { stage, sound, difficulty }) => {
   const { name: difficultyName, config } = DIFFICULTIES[difficulty.current];
   root.innerHTML = playShell();
   const part = (selector: string) => root.querySelector<HTMLElement>(selector)!;
@@ -35,7 +44,10 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
   const wordLayer = part('.words');
   const overlay = part('.overlay');
 
-  let level: Level = newLevel(config);
+  const newLevel = () => createLevel(run.planWaves(), config, Math.floor(Math.random() * 2 ** 31));
+
+  let level: Level = newLevel();
+  let wonNotes: string[] = [];
   let hint: PlayHint = { ...NO_HINT, shiftHeld: false };
   let paused = false;
   let choosableAt = 0;
@@ -45,6 +57,7 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
   function apply({ level: next, events }: Outcome, code: string | null = null): void {
     const ended = level.status !== next.status;
     level = next;
+    if (ended && level.status === 'won') wonNotes = run.onWon();
     let blastFrom: Point = { x: 0, y: 0 };
     for (const event of events) {
       if (event.kind === 'miss') hint = { ...hint, miss: event, wrongCode: code };
@@ -84,7 +97,9 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
     part('.keys').innerHTML = keys(level, hint);
     place();
     onClick(root, '#pause', pause);
-    if (level.status === 'won' || level.status === 'lost') showOverlay(resultView(level, difficultyName));
+    if (level.status === 'won' || level.status === 'lost') {
+      showOverlay(resultView(level, { difficultyName, levelName: run.name, notes: wonNotes, hasNext: run.next !== null }));
+    }
   }
 
   function place(): void {
@@ -123,7 +138,8 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
     bindSoundToggles(overlay, sound);
     onClick(overlay, '#resume', resume);
     onClick(overlay, '#restart', restart);
-    onClick(overlay, '#exit', exit);
+    onClick(overlay, '#next', () => run.next?.());
+    onClick(overlay, '#exit', run.leave);
   }
 
   function askPowerUp(): void {
@@ -149,7 +165,7 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
     paused = true;
     // 避免焦點留在暫停按鈕上，讓 Enter 能直接繼續。
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    showOverlay(pausedView());
+    showOverlay(pausedView(run.name));
   }
 
   function resume(): void {
@@ -158,7 +174,7 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
   }
 
   function restart(): void {
-    level = newLevel(config);
+    level = newLevel();
     hint = { ...hint, ...NO_HINT };
     resume();
     draw();
@@ -192,7 +208,8 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
         return stroke.code !== 'Tab';
       }
       if (stroke.code === 'Enter') {
-        if (level.status !== 'playing') restart();
+        if (level.status === 'won' && run.next) run.next();
+        else if (level.status !== 'playing') restart();
         else if (paused) resume();
         else pause();
         return true;
@@ -221,12 +238,3 @@ export const startGame: StartMode = (root, { exit, stage, sound, difficulty }) =
     },
   };
 };
-
-function newLevel(config: LevelConfig): Level {
-  const entries = [...CONVENIENCE_STORE];
-  for (let i = entries.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [entries[i], entries[j]] = [entries[j]!, entries[i]!];
-  }
-  return createLevel(splitWaves(entries, WAVES), config, Math.floor(Math.random() * 2 ** 31));
-}

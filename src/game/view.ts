@@ -1,4 +1,4 @@
-import { expectedSymbol, viewChars } from '../typing/session';
+import { expectedSymbol, viewChars, type CharView } from '../typing/session';
 import { keyboard, pressHint, symbolName, target, tile } from '../ui/parts';
 import { soundToggles } from '../ui/sound-toggles';
 import { NO_POWER_UPS, POWER_UP_TEXT, type PowerUp } from './power-ups';
@@ -70,15 +70,26 @@ export function words(level: Level, miss: PlayHint['miss']): string {
 
 function word(item: FallingEntry, locked: boolean, miss: PlayHint['miss']): string {
   const chars = viewChars(item.typing);
+  const { meaning, register } = item.entry;
   const body = locked
-    ? `<div class="tiles" lang="ko">${chars.map((c) => tile(c, miss !== null)).join('')}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
+    ? `<div class="tiles" lang="ko">${tileGroups(chars, miss !== null)}</div>${miss?.restarted ? '<p class="restarted">打錯了，從頭打</p>' : ''}`
     : '';
   return `
-    <article class="word ${locked ? 'locked' : ''}" data-id="${item.id}">
+    <article class="word ${locked ? 'locked' : ''} ${register ? 'sentence' : ''}" data-id="${item.id}">
       ${target(chars)}
-      <p class="meaning">${item.entry.meaning}</p>
+      <p class="meaning">${meaning}${register ? ` <span class="register">${register}</span>` : ''}</p>
       ${body}
     </article>`;
+}
+
+/** 以空格分組，長句換行時不會把一個詞拆開。 */
+function tileGroups(chars: CharView[], missed: boolean): string {
+  const groups: CharView[][] = [[]];
+  for (const char of chars) {
+    groups.at(-1)!.push(char);
+    if (char.kind === 'space') groups.push([]);
+  }
+  return groups.map((group) => `<div class="tile-group">${group.map((c) => tile(c, missed)).join('')}</div>`).join('');
 }
 
 export function message(level: Level, hint: PlayHint): string {
@@ -106,23 +117,35 @@ export function keys(level: Level, hint: PlayHint): string {
   });
 }
 
-export const pausedView = () => `
+export const pausedView = (levelName: string) => `
   <section class="sign panel">
     <h1>暫停中</h1>
+    <p>${levelName}</p>
     <div class="actions">
       <button type="button" id="resume">繼續</button>
       <button type="button" class="secondary" id="restart">重新開始</button>
-      <button type="button" class="secondary" id="exit">回到首頁</button>
+      <button type="button" class="secondary" id="exit">回到選關</button>
     </div>
     ${soundToggles()}
     <p class="tip">按 Enter 繼續</p>
   </section>`;
 
-export function resultView(level: Level, difficultyName: string): string {
+export interface ResultContext {
+  levelName: string;
+  difficultyName: string;
+  notes: string[];
+  hasNext: boolean;
+}
+
+export function resultView(level: Level, { levelName, difficultyName, notes, hasNext }: ResultContext): string {
+  const won = level.status === 'won';
+  const toNext = won && hasNext;
   const missed = [...new Map(level.landed.map((e) => [e.korean, e])).values()];
   return `
     <section class="sign panel">
-      <h1>${level.status === 'won' ? '過關！' : '愛心用完了'}</h1>
+      <h1>${won ? '過關！' : '愛心用完了'}</h1>
+      <p>${levelName}</p>
+      ${won ? notes.map((note) => `<p class="note">${note}</p>`).join('') : ''}
       <dl>
         <div><dt>難度</dt><dd>${difficultyName}</dd></div>
         <div><dt>分數</dt><dd>${level.score}</dd></div>
@@ -133,9 +156,10 @@ export function resultView(level: Level, difficultyName: string): string {
       </dl>
       ${missed.length ? `<p>漏掉的詞條</p><ul class="missed-list">${missed.map((e) => `<li><b lang="ko">${e.korean}</b> ${e.meaning}</li>`).join('')}</ul>` : ''}
       <div class="actions">
-        <button type="button" id="restart">再玩一次</button>
-        <button type="button" class="secondary" id="exit">回到首頁</button>
+        ${toNext ? '<button type="button" id="next">玩下一關</button>' : ''}
+        <button type="button" ${toNext ? 'class="secondary"' : ''} id="restart">再玩一次</button>
+        <button type="button" class="secondary" id="exit">回到選關</button>
       </div>
-      <p class="tip">按 Enter 再玩一次</p>
+      <p class="tip">按 Enter ${toNext ? '玩下一關' : '再玩一次'}</p>
     </section>`;
 }

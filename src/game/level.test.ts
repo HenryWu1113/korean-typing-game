@@ -145,3 +145,21 @@ describe('結束', () => {
     expect(run(level('물', '빵'), 15).status).toBe('lost');
   });
 });
+
+describe('長句', () => {
+  const pace = { ...CONFIG, waves: [{ minFalling: 2, fallScale: 1 }], spawnBase: 8 };
+  const start = (...texts: string[]) => createLevel([texts.map((korean) => ({ korean, meaning: korean }))], pace);
+
+  it('按鍵數多的句子落得更慢，單字不受影響', () => {
+    const height = (text: string) => run(start(text), 5).falling[0]!.y;
+    expect(height('삼각김밥')).toBeCloseTo(height('물'));
+    expect(height('이거 데워 주세요')).toBeLessThan(height('물'));
+  });
+
+  it('長句在畫面上時不提早補上詞條，時間到了仍會出現', () => {
+    expect(words(run(start('빵', '물'), 4))).toEqual(['빵', '물']);
+    const l = run(start('이거 데워 주세요', '물'), 4);
+    expect(words(l)).toEqual(['이거 데워 주세요']);
+    expect(words(run(l, 6))).toEqual(['이거 데워 주세요', '물']);
+  });
+});

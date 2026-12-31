@@ -2,6 +2,7 @@ import type { Stroke } from '../hangul/layout';
 import type { Stage } from '../scene';
 import type { Sound } from '../audio';
 import type { DifficultyChoice } from '../game/difficulty';
+import type { ProgressStore } from '../progress/store';
 
 /** 一個佔滿畫面的模式。同一時間只有一個在執行，並獨占鍵盤。 */
 export interface Mode {
@@ -12,10 +13,14 @@ export interface Mode {
 }
 
 export interface ModeContext {
+  /** 回到首頁。 */
   exit(): void;
+  /** 換到另一個模式。 */
+  open(start: StartMode): void;
   stage: Stage;
   sound: Sound;
   difficulty: DifficultyChoice;
+  progress: ProgressStore;
 }
 
 export type StartMode = (root: HTMLElement, context: ModeContext) => Mode;

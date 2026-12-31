@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { strokeFor } from '../hangul/layout';
 import { startTyping } from '../typing/session';
-import { choosePowerUp, createLevel, splitWaves, strike, tick, type Level, type LevelConfig } from './level';
+import { choosePowerUp, createLevel, strike, tick, type Level, type LevelConfig } from './level';
+import { splitWaves } from './simulation';
 import { drawOffers, NO_POWER_UPS, type PowerUp } from './power-ups';
 
 const CONFIG: LevelConfig = { hearts: 3, lanes: 4, spawnBase: 1, spawnPerStroke: 0, fallBase: 10, fallPerStroke: 0, waves: [], timeScale: 1, restartOnMiss: false };

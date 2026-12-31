@@ -225,3 +225,35 @@ summary { cursor: pointer; }
 .difficulty-picker b { font-size: 1.1rem; }
 .difficulty-picker button[aria-pressed='true'] { background: var(--next); border-color: var(--ink); }
 .word .restarted { margin: 4px 0 0; padding: 0 10px; border-radius: 4px; background: var(--consonant); color: #fff; font-weight: 700; }
+
+/* 句子：還沒鎖定時在自己的那一道內換行，不會蓋住旁邊；鎖定後音節格以詞為單位換行。 */
+.word { max-width: calc(100% - 8px); }
+.word:not(.locked) { max-width: calc(25% - 8px); }
+.word:not(.locked).sentence { white-space: normal; }
+.word .target { word-break: keep-all; }
+.word.sentence .target { font-size: 1.5rem; }
+.word .tiles { flex-wrap: wrap; }
+.tile-group { display: flex; gap: 5px; }
+.word.sentence .tiles { gap: 5px 8px; }
+.word.sentence .composed { font-size: 1.7rem; }
+.register { display: inline-block; padding: 0 7px; border-radius: 4px; background: var(--vowel); color: #fff; font-size: 0.8rem; white-space: nowrap; }
+
+/* 選關 */
+#app:has(.level-select) { justify-content: flex-end; }
+.level-select { align-self: center; width: 100%; padding: 16px 24px 14px; gap: 10px; }
+.level-select h1 { font-size: 1.6rem; }
+.level-select h2 { margin: 0; font-size: 1.15rem; }
+.notice { padding: 4px 14px; border-radius: 6px; background: #ffe3da; }
+.levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; list-style: none; }
+.level { display: grid; justify-items: center; width: 100%; height: 100%; padding: 10px 8px; background: #fff; color: var(--ink); border-color: #a9b2b7; font-weight: 400; font-size: 0.95rem; line-height: 1.5; }
+.level b { font-size: 1.15rem; }
+.level:hover:enabled { background: #fff3cc; }
+.level.suggested { border-color: var(--next); box-shadow: 0 0 0 3px var(--next); }
+.level.is-cleared .status { color: var(--vowel); font-weight: 700; }
+.level:disabled { background: transparent; color: var(--ghost); border-style: dashed; cursor: not-allowed; }
+@media (max-width: 600px) { .levels { grid-template-columns: repeat(2, 1fr); } }
+
+@media (min-width: 1200px) and (min-height: 860px) {
+  .word.sentence .target { font-size: 1.9rem; }
+  .word.sentence .composed { font-size: 2.2rem; }
+}

@@ -1,4 +1,6 @@
 /** 波次結束後三選一的強化。效果只到該關卡結束，由 level.ts 套用。 */
+import { random } from './random';
+
 export type PowerUp = 'slow' | 'chain' | 'shield' | 'heal' | 'comboBonus';
 
 /** 各強化取得的次數；護盾則是還剩幾次可以抵擋。 */
@@ -29,14 +31,6 @@ export function drawOffers(seed: number, heartsFull: boolean): { offers: PowerUp
     offers.push(...pool.splice(Math.floor(roll.value * pool.length), 1));
   }
   return { offers, seed: state };
-}
-
-/** mulberry32：同一個種子永遠得到同樣的結果，方便測試重現。 */
-function random(seed: number): { value: number; seed: number } {
-  const next = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(next ^ (next >>> 15), 1 | next);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return { value: ((t ^ (t >>> 14)) >>> 0) / 2 ** 32, seed: next };
 }
 
 /** 玩家看到的名稱與說明；已經有的強化說明再拿一次的效果。 */

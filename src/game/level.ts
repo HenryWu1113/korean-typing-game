@@ -12,9 +12,12 @@ import {
   type PowerUps,
 } from './power-ups';
 
+export type Register = '半語' | '해요體';
+
 export interface Entry {
   korean: string;
   meaning: string;
+  register?: Register | null;
 }
 
 export interface WavePace {
@@ -55,6 +58,11 @@ export const NORMAL: LevelConfig = {
   timeScale: 1,
   restartOnMiss: false,
 };
+
+/** 按鍵數超過這個數字就算長句。所有單字都在此以內，因此以下兩項只影響句子的節奏。 */
+const LONG_SENTENCE_STROKES = 12;
+/** 長句超出的每一鍵，落地所需時間再多幾秒。 */
+const FALL_PER_EXTRA_STROKE = 1.5;
 
 /** 提早補上時，與上一個詞條至少相隔的秒數，避免同時冒出來。 */
 const MIN_SPAWN_GAP = 1.5;
@@ -114,12 +122,6 @@ export interface Outcome {
   events: LevelEvent[];
 }
 
-/** 依序平均分成幾波。 */
-export function splitWaves(entries: readonly Entry[], count: number): Entry[][] {
-  const at = (wave: number) => Math.round((entries.length * wave) / count);
-  return Array.from({ length: count }, (_, wave) => entries.slice(at(wave), at(wave + 1)));
-}
-
 export function createLevel(
   waves: readonly (readonly Entry[])[],
   config: LevelConfig = NORMAL,
@@ -166,12 +168,11 @@ function lowest(items: readonly FallingEntry[]): FallingEntry | null {
 export function tick(level: Level, seconds: number): Outcome {
   if (level.status !== 'playing') return { level, events: [] };
   const events: LevelEvent[] = [];
-  const { fallBase, fallPerStroke, timeScale } = level.config;
-  const scale = timeScale * pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
+  const scale = level.config.timeScale * pace(level.config, level.wave).fallScale * fallTimeScale(level.powerUps);
 
   const moved = level.falling.map((f) => ({
     ...f,
-    y: f.y + seconds / ((fallBase + fallPerStroke * f.typing.steps.length) * scale),
+    y: f.y + seconds / (fallSeconds(level.config, f) * scale),
   }));
   const landed = moved.filter((f) => f.y >= 1);
   const falling = moved.filter((f) => f.y < 1);
@@ -290,8 +291,17 @@ function settle(level: Level): Level {
 
 const pace = (config: LevelConfig, wave: number) => config.waves[wave - 1] ?? CALM;
 
+function fallSeconds({ fallBase, fallPerStroke }: LevelConfig, { typing }: FallingEntry): number {
+  const strokes = typing.steps.length;
+  return fallBase + fallPerStroke * strokes + FALL_PER_EXTRA_STROKE * Math.max(0, strokes - LONG_SENTENCE_STROKES);
+}
+
+const isLongSentence = ({ typing }: FallingEntry) => typing.steps.length > LONG_SENTENCE_STROKES;
+
 function shouldSpawn({ config, falling, wave, untilSpawn, sinceSpawn }: Level): boolean {
   if (untilSpawn <= 0 || falling.length === 0) return true;
+  // 打一句長句要很久，這時提早補上的詞條會來不及打。
+  if (falling.some(isLongSentence)) return false;
   return falling.length < pace(config, wave).minFalling && sinceSpawn >= MIN_SPAWN_GAP;
 }
 
