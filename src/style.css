@@ -1,0 +1,123 @@
+:root {
+  --night: #14232e;
+  --key: #213746;
+  --key-edge: #0c171f;
+  --pale: #dbe6ea;
+  --muted: #93a9b5;
+  --sign: #fbfaf5;
+  --ink: #17212a;
+  --ghost: #6b7780;
+  --consonant: #c93c18;
+  --vowel: #0a6f78;
+  --next: #ffc93d;
+  --wrong: #ff6b57;
+  font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  color: var(--pale);
+  background: var(--night);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+p, h1, ol { margin: 0; padding: 0; }
+#app {
+  min-height: 100vh;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+}
+header { display: flex; gap: 16px; color: var(--muted); }
+
+.sign {
+  background: var(--sign);
+  color: var(--ink);
+  border-radius: 6px;
+  border-top: 10px solid var(--consonant);
+  padding: 22px 24px 26px;
+  text-align: center;
+  box-shadow: 0 0 60px rgb(251 250 245 / 0.16);
+}
+.meaning { font-size: 1.15rem; color: var(--ghost); }
+.target { font-size: 2.6rem; font-weight: 700; line-height: 1.4; white-space: pre-wrap; }
+.target .pending { color: var(--ghost); }
+.target .done { color: var(--vowel); }
+.target .current { border-bottom: 4px solid var(--next); }
+
+.tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+.tile { border: 2px solid #d9dbd6; border-radius: 6px; padding: 8px 10px; min-width: 92px; }
+.tile.current, .space.current { border-color: var(--ink); }
+.composed { font-size: 3.4rem; line-height: 1.25; height: 1.25em; font-weight: 700; }
+.tile ol { display: flex; justify-content: center; gap: 8px; list-style: none; }
+.tile li { display: flex; flex-direction: column; align-items: center; }
+.tile small { font-size: 0.75rem; color: var(--ghost); }
+.parts { display: flex; gap: 2px; }
+.parts b {
+  font-size: 1.35rem;
+  min-width: 1.7em;
+  line-height: 1.6;
+  color: var(--ghost);
+  border: 1px dashed #a9b2b7;
+  border-radius: 4px;
+}
+.parts b.typed { color: #fff; border-style: solid; }
+.consonant .typed { background: var(--consonant); border-color: var(--consonant); }
+.vowel .typed { background: var(--vowel); border-color: var(--vowel); }
+.space { align-self: flex-end; border: 2px dashed #a9b2b7; border-radius: 6px; padding: 6px 10px; color: var(--ghost); font-size: 0.85rem; }
+.space.done { background: #e6ebe8; }
+.mark { font-size: 3.4rem; font-weight: 700; min-width: 0.6em; }
+.missed { animation: shake 0.25s; border-color: var(--consonant) !important; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+.message { text-align: center; font-size: 1.15rem; min-height: 1.6em; }
+.message.miss { color: var(--wrong); font-weight: 700; }
+.message.complete { color: var(--next); font-weight: 700; }
+
+.keyboard { display: grid; gap: 7px; }
+.row { display: flex; justify-content: center; gap: 7px; }
+.key {
+  width: 58px;
+  height: 54px;
+  flex: 0 1 auto;
+  background: var(--key);
+  border-radius: 6px;
+  border-bottom: 3px solid var(--key-edge);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 1.35rem;
+}
+.key.consonant { color: #ffb9a3; }
+.key.vowel { color: #8fdfe2; }
+.key small { font-size: 0.7rem; color: var(--muted); }
+.shift, .spacebar { font-size: 0.85rem; color: var(--muted); }
+.shift { width: 84px; }
+.spacebar { width: 340px; }
+.key.held { background: #35566b; }
+.key.next, .key.next small { background: var(--next); color: var(--ink); }
+.key.wrong { background: var(--wrong); color: var(--ink); }
+.key.wrong small { color: var(--ink); }
+
+.finished { display: grid; gap: 12px; justify-items: center; padding: 48px 24px; }
+button { font: inherit; font-weight: 700; padding: 10px 24px; border: 0; border-radius: 6px; background: var(--ink); color: var(--sign); cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--next); outline-offset: 2px; }
+.tip { color: var(--ghost); font-size: 0.9rem; }
+
+@media (prefers-reduced-motion: reduce) { .missed { animation: none; } }
+
+/* 視窗較小時縮小音節卡，讓鍵盤提示留在畫面內。 */
+@media (max-width: 860px), (max-height: 740px) {
+  #app { padding: 10px 12px; gap: 9px; }
+  .sign { padding: 10px 12px 14px; border-top-width: 6px; }
+  .target { font-size: 2rem; }
+  .tiles { gap: 6px; margin-top: 8px; }
+  .tile { min-width: 68px; padding: 4px 5px; }
+  .tile ol { gap: 3px; }
+  .composed, .mark { font-size: 2.2rem; }
+  .parts b { font-size: 1.1rem; min-width: 1.5em; }
+  .space { padding: 4px 5px; }
+  .keyboard, .row { gap: 5px; }
+  .key { height: 42px; }
+}
