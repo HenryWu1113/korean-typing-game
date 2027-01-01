@@ -9,4 +9,6 @@ npm test       # 執行自動測試
 npm run build  # 型別檢查並產生正式版
 ```
 
+推送到 `main` 後，GitHub Actions 會自動測試、打包並發布到 https://henrywu1113.github.io/korean-typing-game/ 。
+
 用語見 `GLOSSARY.md`，設計決策見 `docs/adr/`，規格與 ticket 見 `.scratch/korean-typing-game/`。
