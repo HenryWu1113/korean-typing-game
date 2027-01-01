@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { strokeFor } from '../hangul/layout';
 import { decompose } from '../hangul/syllable';
 import { expectedSymbol, press, startTyping } from '../typing/session';
-import { earlierEntries, reviewEntries, SCENES } from './scenes';
+import { seededRandom } from '../game/random';
+import { drawEntries, reviewEntries, SCENES } from './scenes';
 
 const LEVELS = SCENES.flatMap((scene) => scene.levels);
 const ENTRIES = LEVELS.flatMap((level) => level.entries);
@@ -80,8 +81,7 @@ describe('校門口小吃攤（新手場景）', () => {
     expect(levels.map((l) => l.id)).toEqual([1, 2, 3, 4].map((n) => `snack-stall-${n}`));
   });
 
-  it('共 25 個辭典收錄的短單字，沒有句子', () => {
-    expect(words.flat()).toHaveLength(25);
+  it('都是辭典收錄的短單字，沒有句子', () => {
     for (const entry of levels.flatMap((l) => l.entries)) {
       expect(entry).toMatchObject({ kind: '單字', checked: '辭典' });
       expect(entry.korean.length).toBeLessThanOrEqual(3);
@@ -136,12 +136,6 @@ describe('便利商店', () => {
     expect([6, 7, 8]).toContain(boss.turns.length);
   });
 
-  it('每關約 9 個新詞條，共 27 個單字、8 句句子', () => {
-    for (const level of levels) expect([8, 9, 10]).toContain(level.entries.length);
-    expect(levels.flatMap((l) => l.entries).filter((e) => e.kind === '單字')).toHaveLength(27);
-    expect(sentences.flat()).toHaveLength(8);
-  });
-
   it('句子從後面的關卡開始出現，半語與해요體都有', () => {
     expect(sentences.map((s) => s.length > 0)).toEqual([false, false, true, true]);
     expect(new Set(sentences.flat().map((s) => s.register))).toEqual(new Set(['半語', '해요體']));
@@ -159,31 +153,61 @@ describe('咖啡廳', () => {
     expect([6, 7, 8]).toContain(boss.turns.length);
   });
 
-  it('每關約 9 個新詞條，共 28 個單字、9 句句子，半語與해요體都有', () => {
-    for (const level of levels) expect([8, 9, 10]).toContain(level.entries.length);
-    expect(levels.flatMap((l) => l.entries).filter((e) => e.kind === '單字')).toHaveLength(28);
-    expect(sentences.flat()).toHaveLength(9);
+  it('句子的半語與해요體都有', () => {
     expect(new Set(sentences.flat().map((s) => s.register))).toEqual(new Set(['半語', '해요體']));
   });
 });
 
-it('整個遊戲共 80 個單字；句子含 Boss 戰回應約 25 到 30 句，重複用到的只算一次', () => {
+it('整個遊戲共 300 個單字；句子含 Boss 戰回應約 80 句，重複用到的只算一次', () => {
   const replies = BOSSES.flatMap((boss) => boss.turns.map((turn) => turn.reply));
   const all = [...new Set([...ENTRIES, ...replies])];
-  expect(all.filter((e) => e.kind === '單字')).toHaveLength(80);
+  expect(all.filter((e) => e.kind === '單字')).toHaveLength(300);
   const sentences = all.filter((e) => e.kind === '句子').length;
-  expect(sentences).toBeGreaterThanOrEqual(25);
-  expect(sentences).toBeLessThanOrEqual(30);
+  expect(sentences).toBeGreaterThanOrEqual(75);
+  expect(sentences).toBeLessThanOrEqual(85);
 });
 
-it('複習的來源是之前關卡的詞條', () => {
-  expect(earlierEntries(LEVELS[0]!.id)).toEqual([]);
-  expect(earlierEntries(LEVELS[2]!.id)).toEqual([...LEVELS[0]!.entries, ...LEVELS[1]!.entries]);
+it('中文意思沒有重複，只看中文時才分得出要打哪一個', () => {
+  const meanings = ENTRIES.map((entry) => entry.meaning);
+  expect(meanings.filter((meaning, i) => meanings.indexOf(meaning) !== i)).toEqual([]);
 });
 
-it('只複習過關的關卡，直接從便利商店玩起的人不會遇到沒學過的單字', () => {
-  const [stall, store] = SCENES;
-  expect(reviewEntries(store!.levels[1]!.id, [store!.levels[0]!.id])).toEqual(store!.levels[0]!.entries);
-  const all = LEVELS.map((level) => level.id);
-  expect(reviewEntries(stall!.levels[1]!.id, all)).toEqual(stall!.levels[0]!.entries);
+describe.each(LEVELS)('$id 的抽題', (level) => {
+  const words = level.entries.filter((e) => e.kind === '單字');
+  const sentences = level.entries.filter((e) => e.kind === '句子');
+  const draw = (met: readonly string[], seed: number) => drawEntries(level, (e) => met.includes(e.id), seededRandom(seed));
+
+  it('單字與句子都至少夠抽兩次不重複', () => {
+    expect(words.length).toBeGreaterThanOrEqual(level.draw.words * 2);
+    expect(sentences.length).toBeGreaterThanOrEqual(level.draw.sentences * 2);
+    expect(level.draw.words + level.draw.sentences).toBeGreaterThanOrEqual(6);
+    expect(level.draw.words + level.draw.sentences).toBeLessThanOrEqual(10);
+  });
+
+  it('每次抽出固定數量的單字與句子，不重複，而且每次不同', () => {
+    const drawn = draw([], 1);
+    expect(drawn.filter((e) => e.kind === '單字')).toHaveLength(level.draw.words);
+    expect(drawn.filter((e) => e.kind === '句子')).toHaveLength(level.draw.sentences);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect(new Set(draw([], 2))).not.toEqual(new Set(drawn));
+  });
+
+  it('沒遇過的優先，因此重玩幾次就會遇到全部', () => {
+    const met: string[] = [];
+    for (let play = 0; met.length < level.entries.length; play++) {
+      expect(play).toBeLessThan(8);
+      const drawn = draw(met, play);
+      const fresh = drawn.filter((e) => !met.includes(e.id));
+      if (play === 1) expect(fresh).toEqual(drawn);
+      met.push(...fresh.map((e) => e.id));
+    }
+  });
+});
+
+it('複習的來源是到這一關為止遇過的詞條，沒遇過的與後面關卡的都不會出現', () => {
+  const [first, second, third] = LEVELS;
+  const met = new Set([first!.entries[0]!, second!.entries[3]!, third!.entries[1]!]);
+  expect(reviewEntries(first!.id, (e) => met.has(e))).toEqual([first!.entries[0]]);
+  expect(reviewEntries(second!.id, (e) => met.has(e))).toEqual([first!.entries[0], second!.entries[3]]);
+  expect(reviewEntries(second!.id, () => false)).toEqual([]);
 });

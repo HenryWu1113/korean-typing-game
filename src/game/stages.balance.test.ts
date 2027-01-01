@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earlierEntries, SCENES, type LevelContent } from '../content/scenes';
+import { drawEntries, reviewEntries, SCENES, type LevelContent } from '../content/scenes';
 import type { Stage } from '../progress/mastery';
 import { configFor, type Difficulty } from './difficulty';
 import { planLevel } from './plan';
@@ -14,7 +14,9 @@ const sceneOf = (content: LevelContent) => SCENES.find((scene) => scene.levels.i
 function games(content: LevelContent, difficulty: Difficulty, secondsPerKey: number, missRate = 0, stage: Stage = 1, recalls = true) {
   const results = Array.from({ length: GAMES }, (_, seed) => {
     const random = seededRandom(seed);
-    const waves = planLevel({ fresh: content.entries, review: shuffle(earlierEntries(content.id), random), waves: 3, random });
+    const fresh = drawEntries(content, () => false, random);
+    const review = shuffle(reviewEntries(content.id, (entry) => !content.entries.includes(entry)), random);
+    const waves = planLevel({ fresh, review, waves: 3, random });
     const config = configFor(difficulty, sceneOf(content).timeScale);
     return simulate(waves, config, { secondsPerKey, misses: () => random() < missRate, recalls: () => recalls }, stage);
   });

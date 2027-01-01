@@ -18,6 +18,9 @@ export interface MasteryTracker {
 export const masteryOf = ({ mastery }: ProgressStore, { id }: Entry): Mastery =>
   (id !== undefined && Object.hasOwn(mastery, id) && mastery[id]) || NEW_MASTERY;
 
+/** 玩家是否遇過這個詞條；有熟練度紀錄就代表遇過。 */
+export const hasMet = ({ mastery }: ProgressStore, { id }: Entry): boolean => id !== undefined && Object.hasOwn(mastery, id);
+
 /** today 回傳玩家當地的日期，見 localDate。 */
 export function trackMastery(progress: ProgressStore, levelId: string, today: () => string): MasteryTracker {
   /** 事件發生後的熟練度；與熟練度無關的事件回傳 null。 */

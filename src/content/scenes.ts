@@ -1,5 +1,6 @@
 /** 地圖上的場景，依遊玩順序排列。新增場景時加進 SCENES，並在 src/scene/places 登記布景；選關、解鎖與複習都由這份清單決定。 */
 import type { BossLine, BossTurn } from '../boss/battle';
+import { shuffle } from '../game/random';
 import { CAFE_SCENE } from './cafe';
 import { CONVENIENCE_STORE_SCENE } from './convenience-store';
 import type { ContentEntry } from './entry';
@@ -14,7 +15,9 @@ export interface LevelContent {
   name: string;
   /** 教學關卡的重點，開始前以一兩句話說明。 */
   focus?: string;
-  /** 這一關的新詞條。 */
+  /** 每次從 entries 抽出幾個來玩；兩種分開抽，一關的長度才穩定。 */
+  draw: { words: number; sentences: number };
+  /** 這一關所有可能出現的詞條。 */
   entries: readonly ContentEntry[];
 }
 
@@ -44,15 +47,20 @@ export interface SceneContent {
 
 export const SCENES: readonly SceneContent[] = [SNACK_STALL_SCENE, CONVENIENCE_STORE_SCENE, CAFE_SCENE];
 
-/** 在這一關之前出現過的所有詞條，供複習使用。 */
-export function earlierEntries(levelId: string): ContentEntry[] {
+/** 這一關可以複習的詞條：到這一關為止，玩家真的遇過的。還沒遇過的不會混進複習。 */
+export function reviewEntries(levelId: string, hasMet: (entry: ContentEntry) => boolean): ContentEntry[] {
   const levels = SCENES.flatMap((scene) => scene.levels);
-  return levels.slice(0, levels.findIndex((level) => level.id === levelId)).flatMap((level) => level.entries);
+  return levels
+    .slice(0, levels.findIndex((level) => level.id === levelId) + 1)
+    .flatMap((level) => level.entries)
+    .filter(hasMet);
 }
 
-/** 這一關可以複習的詞條：只取已過關的關卡，沒玩過前面場景的人不會遇到沒學過的詞條。 */
-export function reviewEntries(levelId: string, cleared: readonly string[]): ContentEntry[] {
-  const learned = SCENES.flatMap((scene) => scene.levels).filter((level) => cleared.includes(level.id));
-  const known = new Set(learned.flatMap((level) => level.entries));
-  return earlierEntries(levelId).filter((entry) => known.has(entry));
+/** 抽出這次要玩的詞條：沒遇過的優先，其餘隨機。 */
+export function drawEntries({ entries, draw }: LevelContent, hasMet: (entry: ContentEntry) => boolean, random: () => number): ContentEntry[] {
+  const pick = (kind: ContentEntry['kind'], count: number) =>
+    shuffle(entries.filter((entry) => entry.kind === kind), random)
+      .sort((a, b) => Number(hasMet(a)) - Number(hasMet(b)))
+      .slice(0, count);
+  return [...pick('單字', draw.words), ...pick('句子', draw.sentences)];
 }

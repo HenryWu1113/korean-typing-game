@@ -1,13 +1,14 @@
 import { startBoss } from '../boss';
 import { startCollection } from '../collection';
-import { reviewEntries, SCENES, type BossContent, type LevelContent, type SceneContent, type SceneId } from '../content/scenes';
+import type { ContentEntry } from '../content/entry';
+import { drawEntries, reviewEntries, SCENES, type BossContent, type LevelContent, type SceneContent, type SceneId } from '../content/scenes';
 import type { ChallengeRun } from '../challenge';
 import { startLevel } from '../game';
 import { planLevel } from '../game/plan';
 import { localDate, reviewOrder } from '../progress/mastery';
 import { earnXp, playerLevel, powerUpsAt } from '../progress/player-level';
 import type { ProgressProblem, ProgressStore } from '../progress/store';
-import { masteryOf, trackMastery } from '../progress/tracker';
+import { hasMet, masteryOf, trackMastery } from '../progress/tracker';
 import { challengesLeft, levelStatus, nextLevelId } from '../progress/unlock';
 import { bindDifficultyPicker } from '../ui/difficulty-picker';
 import { onClick, type ModeContext, type StartMode } from '../ui/mode';
@@ -30,24 +31,26 @@ interface Challenge {
   start(run: ChallengeRun, progress: ProgressStore): StartMode;
 }
 
-const levelChallenge = (scene: SceneContent, { id, name, focus, entries }: LevelContent, number: number): Challenge => ({
-  id,
-  title: `${scene.name}第 ${number} 關・${name}`,
+const levelChallenge = (scene: SceneContent, level: LevelContent, number: number): Challenge => ({
+  id: level.id,
+  title: `${scene.name}第 ${number} 關・${level.name}`,
   scene,
-  focus,
-  start: (run, progress) =>
-    startLevel({
+  focus: level.focus,
+  start: (run, progress) => {
+    const met = (entry: ContentEntry) => hasMet(progress, entry);
+    return startLevel({
       ...run,
       planWaves: () =>
         planLevel({
-          fresh: entries,
-          review: reviewOrder(reviewEntries(id, progress.cleared), (entry) => masteryOf(progress, entry), Math.random),
+          fresh: drawEntries(level, met, Math.random),
+          review: reviewOrder(reviewEntries(level.id, met), (entry) => masteryOf(progress, entry), Math.random),
           waves: WAVES,
           random: Math.random,
         }),
       powerUps: () => powerUpsAt(playerLevel(progress.xp).level),
-      mastery: trackMastery(progress, id, () => localDate(new Date())),
-    }),
+      mastery: trackMastery(progress, level.id, () => localDate(new Date())),
+    });
+  },
 });
 
 const bossChallenge = (scene: SceneContent, boss: BossContent): Challenge => ({

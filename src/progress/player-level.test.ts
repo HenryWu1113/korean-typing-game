@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earlierEntries, SCENES } from '../content/scenes';
+import { drawEntries, reviewEntries, SCENES } from '../content/scenes';
 import { createBattle } from '../boss/battle';
 import { configFor } from '../game/difficulty';
 import { planLevel } from '../game/plan';
@@ -83,8 +83,11 @@ it('從頭依序過關時，第 2 關解鎖冰凍，第一個場景結束前後�
     reached.push(playerLevel(progress.xp).level);
   };
   for (const { levels, boss, timeScale } of SCENES.slice(0, 2)) {
-    for (const { id, entries } of levels) {
-      const waves = planLevel({ fresh: entries, review: earlierEntries(id), waves: 3, random: seededRandom(1) });
+    for (const content of levels) {
+      const random = seededRandom(1);
+      const fresh = drawEntries(content, () => false, random);
+      const review = reviewEntries(content.id, (entry) => !content.entries.includes(entry));
+      const waves = planLevel({ fresh, review, waves: 3, random });
       const { level } = simulate(waves, configFor('normal', timeScale), { secondsPerKey: 1.5 });
       expect(level.status).toBe('won');
       play(level.strokes);
